@@ -1,0 +1,36 @@
+# Node.js
+node_modules/
+*.env
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-store/
+pnpm-lock.yaml
+
+# Build artifacts
+dist/
+build/
+*.log
+
+# Editor and OS specific files
+.DS_Store
+.vscode/
+.idea/
+Thumbs.db
+
+# Sensitive files (e.g., database backups, private keys)
+*.key
+*.pem
+*.bak
+
+# Front-end specific (if client is in a separate directory)
+client/node_modules/
+client/build/
+
+# Back-end specific (if server is in a separate directory)
+server/node_modules/
+server/dist/
+
+# Other common ignores
+temp/
+tmp/
