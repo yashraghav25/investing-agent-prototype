@@ -1,2 +1,20 @@
-ticker,sector
-AAPL,Technology
+symbol,sector
+DLF,Real Estate
+GODREJPROP,Real Estate
+NIFTYREALTY,Real Estate
+INDIA_10Y_GSEC,Bond Interest Rates
+EURINR,Foreign Exchange
+USDINR,Foreign Exchange
+JPYINR,Foreign Exchange
+HCLTECH,IT
+INFY,IT
+TCS,IT
+WIPRO,IT
+RELIANCE,Energy Oil Gas
+ONGC,Energy Oil Gas
+NTPC,Energy Oil Gas
+GAIL,Energy Oil Gas
+NIFTYENERGY,Energy Oil Gas
+GOLD,Silver Gold
+SILVER,Silver Gold
+NIFTYIT,IT
