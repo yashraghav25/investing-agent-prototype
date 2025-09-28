@@ -16,7 +16,7 @@ function App() {
     setLoading(true);
     setMessages((prev) => [...prev, { role: "user", text: input }]);
     try {
-      const res = await sendRequest(mode, { input });
+      const res = await sendRequest(mode as "news" | "query", { input });
       setMessages((prev) => [
         ...prev,
         { role: "agent", text: res?.response || res },
