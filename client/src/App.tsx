@@ -109,7 +109,10 @@ function App() {
     <div className="bg-gray-900 text-white w-screen h-screen flex flex-col">
       {/* Header */}
       <div className="p-4 border-b border-gray-700 flex justify-between items-center">
-        <div className="text-2xl font-bold font-mono">
+        <div className="text-2xl font-bold font-mono hover:cursor-pointer" onClick={() => {
+          setChatMode(false);
+          setMessages([]);
+        }}>
           Investing Agent Prototype
         </div>
         <select
