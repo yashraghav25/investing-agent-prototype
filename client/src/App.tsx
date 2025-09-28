@@ -7,7 +7,7 @@ function App() {
   return (
     <div className="bg-gray-900 text-white w-screen h-screen flex flex-col justify-center items-center p-6 space-y-6">
       {/* Title */}
-      <div className="text-3xl font-bold font-mono">
+      <div className="text-5xl font-bold font-mono">
         Investing Agent Prototype
       </div>
 
@@ -42,7 +42,7 @@ function App() {
       {/* Submit Button */}
       <button
         onClick={() => alert(`Mode: ${mode}\nInput: ${input}`)}
-        className="bg-blue-600 hover:bg-blue-700 text-white font-mono font-bold px-6 py-3 rounded-lg transition-all duration-200"
+        className="bg-blue-600 hover:bg-blue-700 text-white font-mono font-bold px-6 py-3 rounded-lg transition-all duration-200 hover:cursor-pointer"
       >
         Submit
       </button>
