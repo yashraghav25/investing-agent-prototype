@@ -2,7 +2,7 @@
 
 ## Project Architecture
 
-- **Monorepo Structure**: Three main components:
+- **normalrepo Structure**: Three main components:
   - `client/`: React + TypeScript frontend (Vite, TailwindCSS)
   - `server/`: Node.js Express backend (API gateway, routes, controllers)
   - `ml_core/`: Python ML microservice (FastAPI endpoints)
