@@ -91,7 +91,7 @@ function App() {
 
         <button
           onClick={handleSubmit}
-          className="bg-blue-600 hover:bg-blue-700 text-white font-normal font-bold px-6 py-3 rounded-lg transition-all duration-200 hover:cursor-pointer"
+          className="bg-blue-600 hover:bg-blue-700 text-white font-normal px-6 py-3 rounded-lg transition-all duration-200 hover:cursor-pointer"
           disabled={loading}
         >
           {loading ? "Submitting..." : "Submit"}
@@ -108,7 +108,7 @@ function App() {
       {/* Header */}
       <div className="p-4 border-b border-gray-700 flex justify-between items-center">
         <div
-          className="text-2xl font-bold font-normal hover:cursor-pointer"
+          className="text-2xl font-normal hover:cursor-pointer"
           onClick={() => {
             setChatMode(false);
             setMessages([]);
