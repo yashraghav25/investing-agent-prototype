@@ -9,6 +9,10 @@ type Message = {
 };
 
 function ChatBot() {
+  // Sidebar state: open by default in phase 2
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  // Placeholder for user name
+  const userName = "Your Name";
   const navigate = useNavigate();
   const [mode, setMode] = useState("news"); // 'news' or 'query'
   const [input, setInput] = useState("");
@@ -114,65 +118,160 @@ function ChatBot() {
   // PHASE 2 — Chat Layout (GPT Style)
   // ================================
   return (
-    <div>
+    <div className="w-screen h-screen flex flex-col bg-gradient-to-br from-gray-200 via-gray-400 to-gray-700">
       <Header />
-      <div className="w-screen h-screen flex flex-col bg-gradient-to-br from-gray-200 via-gray-400 to-gray-700">
-        {/* Header */}
-        <div className="w-full"></div>
-        {/* Chat Area */}
-        <div className="flex-1 overflow-y-auto p-8 space-y-4">
-          {messages.map((msg, idx) => (
-            <div
-              key={idx}
-              className={`flex ${
-                msg.role === "user" ? "justify-end" : "justify-start"
-              }`}
+      <div className="flex flex-row flex-1 h-full relative">
+        {/* Toggle Sidebar Button (only visible when sidebar is closed) */}
+        {!sidebarOpen && (
+          <button
+            className="absolute top-4 left-2 z-30 bg-gray-800 text-white rounded-full p-2 shadow-lg hover:bg-gray-900 transition-all duration-200 cursor-pointer"
+            style={{ outline: "none" }}
+            onClick={() => setSidebarOpen(true)}
+            aria-label="Open sidebar"
+          >
+            {/* Hamburger icon */}
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              fill="none"
+              viewBox="0 0 24 24"
+              strokeWidth={2}
+              stroke="currentColor"
+              className="w-6 h-6"
             >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M4 6h16M4 12h16M4 18h16"
+              />
+            </svg>
+          </button>
+        )}
+        {/* Sidebar */}
+        <div
+          className={`transition-all duration-300 bg-gray-100/90 border-r border-gray-300 shadow-lg h-full flex flex-col ${
+            sidebarOpen ? "w-80" : "w-0"
+          }`}
+          style={{
+            minWidth: sidebarOpen ? "20rem" : "0",
+            overflow: "hidden",
+            position: "relative",
+          }}
+        >
+          {/* Close Sidebar Button (only visible when sidebar is open) */}
+          {sidebarOpen && (
+            <button
+              className="absolute top-4 right-4 z-30 bg-gray-800 text-white rounded-full p-2 shadow-lg hover:bg-gray-900 transition-all duration-200 cursor-pointer"
+              style={{ outline: "none" }}
+              onClick={() => setSidebarOpen(false)}
+              aria-label="Close sidebar"
+            >
+              {/* X icon */}
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                fill="none"
+                viewBox="0 0 24 24"
+                strokeWidth={2}
+                stroke="currentColor"
+                className="w-6 h-6"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M6 18L18 6M6 6l12 12"
+                />
+              </svg>
+            </button>
+          )}
+          <div className="flex flex-col h-full">
+            <div className="p-4 font-bold text-lg text-gray-800 border-b border-gray-300">
+              Chats
+            </div>
+            <div className="flex-1 overflow-y-auto">
+              {/* List of chats (for now, just one chat) */}
+              <div className="p-4 text-gray-700 hover:bg-gray-200 cursor-pointer rounded-md">
+                Current Chat
+              </div>
+              {/* You can add more chat items here in future */}
+            </div>
+            <div className="p-4 border-t border-gray-300 flex items-center gap-3">
+              <div className="flex items-center justify-center w-9 h-9 rounded-full bg-gray-300">
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  strokeWidth={1.5}
+                  stroke="currentColor"
+                  className="w-6 h-6 text-gray-700"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M15.75 9A3.75 3.75 0 1 1 8.25 9a3.75 3.75 0 0 1 7.5 0zM4.5 19.5a7.5 7.5 0 0 1 15 0v.75A2.25 2.25 0 0 1 17.25 22.5h-10.5A2.25 2.25 0 0 1 4.5 20.25v-.75z"
+                  />
+                </svg>
+              </div>
+              <span className="text-gray-800 font-medium">{userName}</span>
+            </div>
+          </div>
+        </div>
+        {/* Main Chat Area */}
+        <div className="flex flex-col flex-1 h-full relative">
+          {/* Chat Area */}
+          <div className="flex-1 overflow-y-auto p-8 space-y-4">
+            {messages.map((msg, idx) => (
               <div
-                className={`px-6 py-3 rounded-2xl font-normal text-base max-w-[70%] whitespace-pre-wrap shadow-lg ${
-                  msg.role === "user"
-                    ? "bg-gray-800 text-white"
-                    : "bg-gray-100 text-gray-900 border border-gray-300"
+                key={idx}
+                className={`flex ${
+                  msg.role === "user" ? "justify-end" : "justify-start"
                 }`}
               >
-                {msg.text}
+                <div
+                  className={`px-6 py-3 rounded-2xl font-normal text-base max-w-[70%] whitespace-pre-wrap shadow-lg ${
+                    msg.role === "user"
+                      ? "bg-gray-800 text-white"
+                      : "bg-gray-100 text-gray-900 border border-gray-300"
+                  }`}
+                >
+                  {msg.text}
+                </div>
               </div>
-            </div>
-          ))}
-          {loading && (
-            <div className="flex justify-start">
-              <div className="px-6 py-3 rounded-xl bg-gray-100 text-yellow-600 font-semibold animate-pulse shadow">
-                Thinking...
+            ))}
+            {loading && (
+              <div className="flex justify-start">
+                <div className="px-6 py-3 rounded-xl bg-gray-100 text-yellow-600 font-semibold animate-pulse shadow">
+                  Thinking...
+                </div>
               </div>
+            )}
+            <div ref={chatEndRef} />
+          </div>
+          {/* Input Area */}
+          <div className="p-6 border-t border-gray-300 bg-gray-100/80 shadow-md">
+            <div className="flex items-end space-x-3">
+              <textarea
+                ref={textareaRef}
+                value={input}
+                onChange={handleInputChange}
+                rows={1}
+                placeholder={
+                  mode === "news"
+                    ? "Paste or write financial news here..."
+                    : "Ask your investing question..."
+                }
+                className="flex-1 text-lg font-normal p-3 rounded-xl bg-gray-100 border border-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-500 resize-none overflow-hidden shadow"
+                disabled={loading}
+              />
+              <button
+                onClick={handleSubmit}
+                className={`bg-gray-800 hover:bg-gray-900 text-white font-semibold px-8 py-3 rounded-xl transition-all duration-200 shadow-lg ${
+                  loading ? "opacity-50 cursor-not-allowed" : ""
+                }
+                }`}
+                disabled={loading}
+              >
+                Send
+              </button>
             </div>
-          )}
-          <div ref={chatEndRef} />
-        </div>
-        {/* Input Area */}
-        <div className="p-6 border-t border-gray-300 bg-gray-100/80 shadow-md">
-          <div className="flex items-end space-x-3">
-            <textarea
-              ref={textareaRef}
-              value={input}
-              onChange={handleInputChange}
-              rows={1}
-              placeholder={
-                mode === "news"
-                  ? "Paste or write financial news here..."
-                  : "Ask your investing question..."
-              }
-              className="flex-1 text-lg font-normal p-3 rounded-xl bg-gray-100 border border-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-500 resize-none overflow-hidden shadow"
-              disabled={loading}
-            />
-            <button
-              onClick={handleSubmit}
-              className={`bg-gray-800 hover:bg-gray-900 text-white font-semibold px-8 py-3 rounded-xl transition-all duration-200 shadow-lg ${
-                loading ? "opacity-50 cursor-not-allowed" : ""
-              }`}
-              disabled={loading}
-            >
-              Send
-            </button>
           </div>
         </div>
       </div>
