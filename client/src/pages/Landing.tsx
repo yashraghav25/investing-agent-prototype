@@ -5,7 +5,7 @@ function Landing() {
   return (
     <div className="w-screen h-screen flex flex-col">
       <Header showSignIn />
-      <div className="w-screen h-screen flex flex-col justify-center items-center space-y-8 p-8 bg-gradient-to-br from-gray-200 via-gray-400 to-gray-700">
+      <div className="w-screen h-screen flex flex-col justify-center items-center space-y-8 p-8 bg-gradient-to-br from-gray-200 via-gray-300 to-gray-500">
         <div className="text-5xl font-bold text-gray-900 drop-shadow-lg">
           The future of intelligent investing is here.
         </div>

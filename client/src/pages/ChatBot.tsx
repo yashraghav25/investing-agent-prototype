@@ -151,7 +151,7 @@ function ChatBot() {
     return (
       <div className="w-screen h-screen flex flex-col">
         <Header />
-        <div className="flex flex-col justify-center items-center p-6 space-y-10 flex-1 bg-gradient-to-br from-gray-200 via-gray-400 to-gray-700">
+        <div className="flex flex-col justify-center items-center p-6 space-y-10 flex-1 bg-gradient-to-br from-gray-200 via-gray-300 to-gray-500">
           <div
             className="text-5xl font-bold text-gray-900 drop-shadow-lg hover:cursor-pointer"
             onClick={() => navigate("/")}
@@ -199,7 +199,7 @@ function ChatBot() {
   // PHASE 2 — Chat Layout (GPT Style)
   // ================================
   return (
-    <div className="w-screen h-screen flex flex-col bg-gradient-to-br from-gray-200 via-gray-400 to-gray-700">
+    <div className="w-screen h-screen flex flex-col bg-gradient-to-br from-gray-200 via-gray-300 to-gray-500">
       <Header />
       <div className="flex flex-row flex-1 h-full relative">
         {/* Sidebar */}
