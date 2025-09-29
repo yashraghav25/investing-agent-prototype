@@ -30,7 +30,7 @@ function SidebarProfile() {
   const email = user?.email || "";
 
   return (
-    <div className="relative" ref={ref}>
+    <div className="flex flex-row items-center" ref={ref}>
       <button
         className="flex items-center justify-center w-9 h-9 rounded-full bg-gray-300 focus:outline-none"
         onClick={() => setDropupOpen((open) => !open)}
@@ -52,33 +52,12 @@ function SidebarProfile() {
         </svg>
       </button>
 
-      <span
-        className="ml-2 text-gray-800 font-medium max-w-[140px] truncate"
+      <div
+        className="ml-2 justify-center items-center h-full text-gray-800 font-medium truncate"
         title={email}
       >
         {email}
-      </span>
-
-      {dropupOpen && (
-        <div
-          className="absolute bottom-12 left-0 w-48 bg-white border border-gray-300 rounded shadow-lg z-50 p-4 text-gray-900"
-          style={{ wordBreak: "break-all" }}
-        >
-          <div className="font-semibold mb-2">Profile</div>
-          <div
-            className="text-sm break-all max-h-16 overflow-auto"
-            title={email}
-          >
-            {email}
-          </div>
-          <button
-            className="mt-4 w-full bg-gray-800 hover:bg-gray-900 text-white font-semibold py-2 rounded transition-all duration-200"
-            onClick={logout}
-          >
-            Sign Out
-          </button>
-        </div>
-      )}
+      </div>
     </div>
   );
 }
