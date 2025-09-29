@@ -61,15 +61,19 @@ function ChatBot() {
   // ================================
   if (!chatMode) {
     return (
-      <div className="bg-gray-900 text-white w-screen h-screen flex flex-col justify-center items-center p-6 space-y-8">
-        <div className="text-5xl font-normal">Macrowise</div>
+      <div className="w-screen h-screen flex flex-col justify-center items-center p-6 space-y-10 bg-gradient-to-br from-gray-200 via-gray-400 to-gray-700">
+        <div className="text-5xl font-bold text-gray-900 drop-shadow-lg">
+          Macrowise
+        </div>
 
-        <div className="flex flex-col items-center space-y-4">
-          <label className="text-lg font-normal">Select Mode:</label>
+        <div className="flex flex-row items-center space-x-4">
+          <label className="text-lg font-semibold text-gray-800">
+            Select Mode:
+          </label>
           <select
             value={mode}
             onChange={(e) => setMode(e.target.value)}
-            className="bg-gray-800 text-white border border-gray-600 rounded-md px-3 py-2 font-normal focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="bg-gray-100 text-gray-900 border border-gray-400 rounded-md px-4 py-2 font-normal focus:outline-none focus:ring-2 focus:ring-gray-500 shadow"
           >
             <option value="news">News</option>
             <option value="query">Query</option>
@@ -85,16 +89,16 @@ function ChatBot() {
               ? "Paste or write financial news here to analyze its impact..."
               : "Ask an investing question (e.g., Should I invest in IT stocks now?)"
           }
-          className="w-full max-w-2xl text-lg font-normal p-4 rounded-md bg-gray-800 border border-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+          className="w-full max-w-2xl text-lg font-normal p-4 rounded-xl bg-gray-100 border border-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-500 resize-none shadow"
           disabled={loading}
         />
 
         <button
           onClick={handleSubmit}
-          className="bg-blue-600 hover:bg-blue-700 text-white font-normal px-6 py-3 rounded-lg transition-all duration-200 hover:cursor-pointer"
+          className="bg-gray-800 hover:bg-gray-900 text-white font-semibold px-8 py-3 rounded-xl transition-all duration-200 shadow-lg hover:cursor-pointer"
           disabled={loading}
         >
-          {loading ? "Submitting..." : "Submit"}
+          {loading ? "Submitting..." : "Get Analysis"}
         </button>
       </div>
     );
@@ -104,30 +108,35 @@ function ChatBot() {
   // PHASE 2 — Chat Layout (GPT Style)
   // ================================
   return (
-    <div className="bg-gray-900 text-white w-screen h-screen flex flex-col">
+    <div className="w-screen h-screen flex flex-col bg-gradient-to-br from-gray-200 via-gray-400 to-gray-700">
       {/* Header */}
-      <div className="p-4 border-b border-gray-700 flex justify-between items-center">
+      <div className="p-6 border-b border-gray-300 flex justify-between items-center bg-gray-100/80 shadow-md">
         <div
-          className="text-2xl font-normal hover:cursor-pointer"
+          className="text-3xl font-bold text-gray-900 hover:cursor-pointer drop-shadow"
           onClick={() => {
             setChatMode(false);
             setMessages([]);
           }}
         >
-          Investing Agent Prototype
+          Macrowise
         </div>
-        <select
-          value={mode}
-          onChange={(e) => setMode(e.target.value)}
-          className="bg-gray-800 text-white border border-gray-600 rounded-md px-3 py-2 font-normal focus:outline-none focus:ring-2 focus:ring-blue-500"
-        >
-          <option value="news">News</option>
-          <option value="query">Query</option>
-        </select>
+        <div className="flex flex-row items-center space-x-4">
+          <label className="text-lg font-semibold text-gray-800">
+            Select Mode:
+          </label>
+          <select
+            value={mode}
+            onChange={(e) => setMode(e.target.value)}
+            className="bg-gray-100 text-gray-900 border border-gray-400 rounded-md px-4 py-2 font-normal focus:outline-none focus:ring-2 focus:ring-gray-500 shadow"
+          >
+            <option value="news">News</option>
+            <option value="query">Query</option>
+          </select>
+        </div>
       </div>
 
       {/* Chat Area */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-3">
+      <div className="flex-1 overflow-y-auto p-8 space-y-4">
         {messages.map((msg, idx) => (
           <div
             key={idx}
@@ -136,10 +145,10 @@ function ChatBot() {
             }`}
           >
             <div
-              className={`px-4 py-2 rounded-2xl font-normal text-base max-w-[80%] whitespace-pre-wrap ${
+              className={`px-6 py-3 rounded-2xl font-normal text-base max-w-[70%] whitespace-pre-wrap shadow-lg ${
                 msg.role === "user"
-                  ? "bg-blue-600 text-white"
-                  : "bg-gray-800 text-green-300 border border-gray-700"
+                  ? "bg-gray-800 text-white"
+                  : "bg-gray-100 text-gray-900 border border-gray-300"
               }`}
             >
               {msg.text}
@@ -148,7 +157,7 @@ function ChatBot() {
         ))}
         {loading && (
           <div className="flex justify-start">
-            <div className="px-4 py-2 rounded-lg bg-gray-800 text-yellow-300 font-normal animate-pulse">
+            <div className="px-6 py-3 rounded-xl bg-gray-100 text-yellow-600 font-semibold animate-pulse shadow">
               Thinking...
             </div>
           </div>
@@ -157,8 +166,8 @@ function ChatBot() {
       </div>
 
       {/* Input Area */}
-      <div className="p-4 border-t border-gray-700 bg-gray-900">
-        <div className="flex items-end space-x-2">
+      <div className="p-6 border-t border-gray-300 bg-gray-100/80 shadow-md">
+        <div className="flex items-end space-x-3">
           <textarea
             ref={textareaRef}
             value={input}
@@ -169,12 +178,12 @@ function ChatBot() {
                 ? "Paste or write financial news here..."
                 : "Ask your investing question..."
             }
-            className="flex-1 text-lg font-normal p-3 rounded-md bg-gray-800 border border-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none overflow-hidden"
+            className="flex-1 text-lg font-normal p-3 rounded-xl bg-gray-100 border border-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-500 resize-none overflow-hidden shadow"
             disabled={loading}
           />
           <button
             onClick={handleSubmit}
-            className={`bg-blue-600 hover:bg-blue-700 text-white font-normal px-6 py-3 rounded-lg transition-all duration-200 ${
+            className={`bg-gray-800 hover:bg-gray-900 text-white font-semibold px-8 py-3 rounded-xl transition-all duration-200 shadow-lg ${
               loading ? "opacity-50 cursor-not-allowed" : ""
             }`}
             disabled={loading}
