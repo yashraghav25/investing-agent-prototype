@@ -4,9 +4,10 @@ import {
   createUserWithEmailAndPassword,
   signOut,
   onAuthStateChanged,
+  signInWithPopup,
+  GoogleAuthProvider,
 } from "firebase/auth";
 import type { User as FirebaseUser } from "firebase/auth";
-import { auth } from "../config/firebaseConfig";
 
 interface AuthContextType {
   user: FirebaseUser | null;
@@ -14,9 +15,13 @@ interface AuthContextType {
   error: string | null;
   signInWithEmail: (email: string, password: string) => Promise<void>;
   signUpWithEmail: (email: string, password: string) => Promise<void>;
+  signInWithGoogle: () => Promise<void>;
   logout: () => Promise<void>;
   clearError: () => void;
 }
+import { auth } from "../config/firebaseConfig";
+
+// ...existing code...
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
@@ -69,6 +74,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   };
 
+  const signInWithGoogle = async () => {
+    setError(null);
+    setLoading(true);
+    try {
+      const provider = new GoogleAuthProvider();
+      await signInWithPopup(auth, provider);
+    } catch (err: any) {
+      setError(err.message || "Failed to sign in with Google");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const logout = async () => {
     try {
       await signOut(auth);
@@ -84,6 +102,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     error,
     signInWithEmail,
     signUpWithEmail,
+    signInWithGoogle,
     logout,
     clearError,
   };

@@ -2,5 +2,7 @@
   "name": "investing-agent-prototype",
   "version": "0.1.0",
   "private": true,
-  "dependencies": {}
+  "dependencies": {
+    "react-icons": "^5.5.0"
+  }
 }
