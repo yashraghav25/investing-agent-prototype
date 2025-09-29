@@ -328,7 +328,7 @@ function ChatBot() {
               />
               <button
                 onClick={handleSubmit}
-                className={`bg-gray-800 hover:bg-gray-900 text-white font-semibold px-8 py-3 rounded-xl transition-all duration-200 shadow-lg ${
+                className={`bg-gray-800 hover:bg-gray-900 text-white font-semibold px-8 py-3 rounded-xl transition-all duration-200 shadow-lg hover:cursor-pointer ${
                   loading ? "opacity-50 cursor-not-allowed" : ""
                 }`}
                 disabled={loading}

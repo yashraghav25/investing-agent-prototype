@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import  { useState } from "react";
 import { useAuthContext } from "./AuthProvider";
 import { useNavigate } from "react-router-dom";
 
@@ -10,14 +10,14 @@ function Header({ showSignIn = false }: { showSignIn?: boolean }) {
 
   return (
     <div className="p-6 border-b border-gray-300 bg-gray-100/80 shadow-md flex flex-row justify-between items-center w-full">
-      <div className="text-3xl font-bold text-gray-900">Macrowise</div>
+      <button className="text-3xl font-bold text-gray-900 hover:cursor-pointer" onClick={() => navigate("/")}>Macrowise</button>
       <div className="text-lg text-gray-800">
         Your AI-powered investing assistant
       </div>
       {user ? (
         <div className="relative">
           <button
-            className="flex items-center justify-center w-10 h-10 rounded-full bg-gray-300 focus:outline-none"
+            className="flex items-center justify-center w-10 h-10 rounded-full bg-gray-300 focus:outline-none hover:cursor-pointer"
             onClick={() => setDropdownOpen((open) => !open)}
           >
             <svg
@@ -48,7 +48,7 @@ function Header({ showSignIn = false }: { showSignIn?: boolean }) {
                 {email}
               </div>
               <button
-                className="mt-4 w-full bg-gray-800 hover:bg-gray-900 text-white font-semibold py-2 rounded transition-all duration-200"
+                className="mt-4 w-full bg-gray-800 hover:bg-gray-900 text-white font-semibold py-2 rounded transition-all duration-200 hover:cursor-pointer"
                 onClick={logout}
               >
                 Sign Out
