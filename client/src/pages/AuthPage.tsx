@@ -83,7 +83,13 @@ const AuthPage: React.FC = () => {
         <div className="w-full mt-4">
           <GoogleButton
             onClick={handleGoogle}
-            text={isSignup ? "Sign up with Google" : "Sign in with Google"}
+            text={
+              loading
+                ? "" // hide text when loading
+                : isSignup
+                ? "Sign up with Google"
+                : "Sign in with Google"
+            }
             disabled={loading}
             icon={loading ? <Spinner size={22} /> : undefined}
           />
