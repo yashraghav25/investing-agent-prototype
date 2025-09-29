@@ -15,7 +15,7 @@ const GoogleButton: React.FC<GoogleButtonProps> = ({
 }) => (
   <button
     onClick={onClick}
-    className="flex items-center justify-center w-full bg-white border border-gray-300 rounded py-2 px-4 shadow hover:bg-gray-50 transition-all duration-150 mb-2"
+    className="flex items-center justify-center w-full bg-white border border-gray-300 rounded py-2 px-4 shadow hover:bg-gray-50 transition-all duration-150 mb-2 hover:cursor-pointer"
     style={{ minHeight: 44 }}
     disabled={disabled}
   >

@@ -74,7 +74,7 @@ const AuthPage: React.FC = () => {
           />
           <button
             type="submit"
-            className="w-full bg-gray-800 hover:bg-gray-900 text-white py-3 rounded font-semibold text-lg flex items-center justify-center"
+            className="w-full bg-gray-800 hover:bg-gray-900 text-white py-3 rounded font-semibold text-lg flex items-center justify-center hover:cursor-pointer"
             disabled={loading}
           >
             {loading ? <Spinner size={22} /> : isSignup ? "Sign Up" : "Sign In"}
