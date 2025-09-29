@@ -1,6 +1,5 @@
 import React from "react";
-import { FaGoogle } from "react-icons/fa";
-
+import { FcGoogle } from "react-icons/fc";
 interface GoogleButtonProps {
   onClick: () => void;
   text?: string;
@@ -24,7 +23,7 @@ const GoogleButton: React.FC<GoogleButtonProps> = ({
       icon
     ) : (
       <span style={{ marginRight: 8 }}>
-        <FaGoogle size={24} color="#4285F4" />
+        <FcGoogle size={20} />
       </span>
     )}
     <span className="text-gray-800 font-medium">{text}</span>

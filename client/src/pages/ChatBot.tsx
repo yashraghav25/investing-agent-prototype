@@ -8,7 +8,7 @@ import { sendRequest } from "../utils/api";
 // SidebarProfile Component
 // ======================
 function SidebarProfile() {
-  const { user, logout } = useAuthContext();
+  const { user } = useAuthContext();
   const [dropupOpen, setDropupOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
