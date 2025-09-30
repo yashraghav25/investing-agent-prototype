@@ -4,7 +4,6 @@ import ChatBot from "./pages/ChatBot";
 import { AuthProvider, useAuthContext } from "./components/AuthProvider";
 import AuthPage from "./pages/AuthPage";
 import UserAnalytics from "./pages/UserAnalytics";
-// import { features } from "./config/features";
 
 const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
   const { user, loading } = useAuthContext();
