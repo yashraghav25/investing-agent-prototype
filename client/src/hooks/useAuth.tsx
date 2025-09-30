@@ -21,8 +21,6 @@ interface AuthContextType {
 }
 import { auth } from "../config/firebaseConfig";
 
-// ...existing code...
-
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const useAuth = () => {
