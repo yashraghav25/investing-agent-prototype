@@ -165,7 +165,7 @@ function ChatBot() {
             <select
               value={mode}
               onChange={(e) => setMode(e.target.value)}
-              className="bg-gray-100 text-gray-900 border border-gray-400 rounded-md px-4 py-2 font-normal focus:outline-none focus:ring-2 focus:ring-gray-500 shadow"
+              className="bg-gray-100 text-gray-900 border border-gray-400 rounded-md px-4 py-2 font-normal focus:outline-none focus:ring-2 focus:ring-gray-500 shadow hover:cursor-pointer"
             >
               <option value="news">News</option>
               <option value="query">Query</option>
