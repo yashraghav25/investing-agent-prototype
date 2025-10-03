@@ -26,7 +26,6 @@ const AuthPage: React.FC = () => {
     clearError();
 
     if (!email || !password) {
-      setLocalError("Email and password are required.");
       toast.error("Email and password are required.");
       return;
     }
@@ -34,16 +33,12 @@ const AuthPage: React.FC = () => {
     try {
       if (isSignup) {
         await signUpWithEmail(email, password);
-        toast.success("Account created successfully!");
       } else {
         await signInWithEmail(email, password);
-        toast.success("Signed in successfully!");
       }
       navigate("/");
     } catch (err: any) {
-      const message = err.message || "Authentication failed";
-      setLocalError(message);
-      toast.error(message);
+      // Errors are already toasted in the hook; avoid duplicate popups
     }
   };
 
@@ -52,12 +47,9 @@ const AuthPage: React.FC = () => {
     setLocalError("");
     try {
       await signInWithGoogle();
-      toast.success("Signed in with Google!");
       navigate("/");
     } catch (err: any) {
-      const message = err.message || "Google sign-in failed";
-      setLocalError(message);
-      toast.error(message);
+      // Errors are already toasted in the hook; avoid duplicate popups
     }
   };
 
@@ -122,9 +114,7 @@ const AuthPage: React.FC = () => {
             : "Don't have an account? Sign Up"}
         </button>
 
-        {(error || localError) && (
-          <p className="mt-2 text-red-600">{error || localError}</p>
-        )}
+        {/* Inline errors removed; feedback is provided via toasts */}
       </div>
     </div>
   );
