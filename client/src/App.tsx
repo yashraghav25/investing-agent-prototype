@@ -1,6 +1,6 @@
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import Page from "./pages/Page";
 import Landing from "./pages/Landing";
-import ChatBot from "./pages/ChatBot";
 import { AuthProvider, useAuthContext } from "./components/AuthProvider";
 import AuthPage from "./pages/AuthPage";
 import UserAnalytics from "./pages/UserAnalytics";
@@ -8,30 +8,23 @@ import UserAnalytics from "./pages/UserAnalytics";
 const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
   const { user, loading } = useAuthContext();
   if (loading) return <div>Loading...</div>;
-  return user ? <>{children}</> : <AuthPage />;
+  return user ? <>{children}</> : <Navigate to="/landing" replace />;
+};
+
+const PublicRoute = ({ children }: { children: React.ReactNode }) => {
+  const { user, loading } = useAuthContext();
+  if (loading) return <div>Loading...</div>;
+  return user ? <Navigate to="/" replace /> : <>{children}</>;
 };
 
 const AppRoutes = () => {
   return (
     <Routes>
-      <Route path="/" element={<Landing />} />
-      <Route path="/auth" element={<AuthPage />} />
-      <Route
-        path="/chat-bot"
-        element={
-          <ProtectedRoute>
-            <ChatBot />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/user-analytics"
-        element={
-          <ProtectedRoute>
-            <UserAnalytics />
-          </ProtectedRoute>
-        }
-      />
+      <Route path="/landing" element={<PublicRoute><Landing /></PublicRoute>} />
+      <Route path="/auth" element={<PublicRoute><AuthPage /></PublicRoute>} />
+      <Route path="/" element={<ProtectedRoute><Page /></ProtectedRoute>} />
+      <Route path="/chat-bot" element={<ProtectedRoute><Page /></ProtectedRoute>} />
+      <Route path="/user-analytics" element={<ProtectedRoute><UserAnalytics /></ProtectedRoute>} />
     </Routes>
   );
 };

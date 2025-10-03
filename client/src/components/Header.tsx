@@ -13,7 +13,7 @@ function Header({ showSignIn = false }: { showSignIn?: boolean }) {
       {/* Left Logo */}
       <button
         className="absolute left-4 sm:left-6 text-2xl sm:text-3xl font-bold text-gray-900 hover:cursor-pointer"
-        onClick={() => navigate("/")}
+        onClick={() => navigate("/landing")}
       >
         Macrowise
       </button>
@@ -65,7 +65,7 @@ function Header({ showSignIn = false }: { showSignIn?: boolean }) {
                   className="mt-3 sm:mt-4 w-full bg-gray-800 hover:bg-gray-900 text-white font-semibold text-sm sm:text-base py-1.5 sm:py-2 rounded transition-all duration-200 hover:cursor-pointer"
                   onClick={async () => {
                     await logout();
-                    navigate("/");
+                    navigate("/landing");
                   }}
                 >
                   Sign Out
