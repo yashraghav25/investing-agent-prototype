@@ -2,10 +2,12 @@ import { useState, useRef, useEffect } from 'react';
 import { useAuthContext } from '../components/AuthProvider';
 import { useNavigate } from 'react-router-dom';
 import { sendRequest } from '../utils/api';
+import { motion } from 'framer-motion';
 
 type Message = {
   role: 'user' | 'agent';
   text: string;
+  timestamp?: Date;
 };
 
 function Page() {
@@ -17,20 +19,70 @@ function Page() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(false);
   const [showWelcome, setShowWelcome] = useState(true);
+  const [showScrollButton, setShowScrollButton] = useState(false);
+  const [typingDots, setTypingDots] = useState<string>(".");
 
+  const chatContainerRef = useRef<HTMLDivElement>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
+  // Helper function to format timestamps
+  const formatTimestamp = (timestamp: Date) => {
+    return timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  };
+
+  // Auto-scroll to bottom when new messages arrive
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (chatContainerRef.current) {
+      chatContainerRef.current.scrollTo({
+        top: chatContainerRef.current.scrollHeight,
+        behavior: 'smooth',
+      });
+    } else {
+      chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
   }, [messages]);
+
+  // Show/hide scroll-to-bottom button based on scroll position
+  useEffect(() => {
+    const el = chatContainerRef.current;
+    if (!el) return;
+    const onScroll = () => {
+      const { scrollTop, scrollHeight, clientHeight } = el;
+      const nearBottom = scrollHeight - (scrollTop + clientHeight) < 120;
+      setShowScrollButton(!nearBottom);
+    };
+    el.addEventListener('scroll', onScroll);
+    onScroll();
+    return () => el.removeEventListener('scroll', onScroll);
+  }, []);
+
+  // Typing dots animation when loading
+  useEffect(() => {
+    if (!loading) {
+      setTypingDots(".");
+      return;
+    }
+    const id = setInterval(() => {
+      setTypingDots((prev) => (prev === "..." ? "." : prev + "."));
+    }, 400);
+    return () => clearInterval(id);
+  }, [loading]);
+
+  const scrollToBottom = () => {
+    if (chatContainerRef.current) {
+      chatContainerRef.current.scrollTo({
+        top: chatContainerRef.current.scrollHeight,
+        behavior: 'smooth',
+      });
+    } else {
+      chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     setInput(e.target.value);
-    if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto';
-      textareaRef.current.style.height = `${textareaRef.current.scrollHeight}px`;
-    }
+    // No height adjustment - let the textarea handle scrolling internally
   };
 
   const handleSubmit = async () => {
@@ -38,13 +90,14 @@ function Page() {
 
     if (showWelcome) setShowWelcome(false);
 
-    const userMessage: Message = { role: 'user', text: input };
+    const userMessage: Message = { role: 'user', text: input, timestamp: new Date() };
     setMessages((prev) => [...prev, userMessage]);
     setInput('');
     setLoading(true);
 
+    // Reset textarea height to default after submit
     if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto';
+      textareaRef.current.style.height = '40px';
     }
 
     try {
@@ -52,12 +105,14 @@ function Page() {
       const agentMessage: Message = {
         role: 'agent',
         text: res?.response || res,
+        timestamp: new Date(),
       };
       setMessages((prev) => [...prev, agentMessage]);
     } catch (err: any) {
       const errorMessage: Message = {
         role: 'agent',
         text: `I apologize, but I encountered an error: ${err.message}`,
+        timestamp: new Date(),
       };
       setMessages((prev) => [...prev, errorMessage]);
     } finally {
@@ -219,8 +274,8 @@ function Page() {
           </div>
         </aside>
 
-        <main className="flex-1 flex flex-col overflow-hidden">
-          <div className="flex-1 overflow-y-auto px-6 py-8">
+        <main className="flex-1 flex flex-col overflow-hidden min-h-0">
+          <div ref={chatContainerRef} className="flex-1 overflow-y-auto px-6 py-8 min-h-0">
             {showWelcome ? (
               <div className="max-w-3xl mx-auto h-full flex flex-col justify-center items-center text-center space-y-6">
                 <div className="w-20 h-20 bg-gradient-to-br from-gray-900 to-gray-700 rounded-2xl flex items-center justify-center shadow-lg">
@@ -289,34 +344,68 @@ function Page() {
                 </div>
               </div>
             ) : (
-              <div className="max-w-3xl mx-auto space-y-6">
+              <div className="max-w-4xl mx-auto space-y-4">
                 {messages.map((msg, idx) => (
-                  <div
+                  <motion.div
                     key={idx}
-                    className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.3, delay: idx * 0.1 }}
+                    className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'} mb-4`}
                   >
-                    <div
-                      className={`max-w-[80%] px-6 py-4 rounded-2xl ${
-                        msg.role === 'user'
-                          ? 'bg-gray-900 text-white'
-                          : 'bg-white text-gray-900 border border-gray-200 shadow-sm'
-                      }`}
-                    >
-                      <div className="whitespace-pre-wrap leading-relaxed">{msg.text}</div>
+                    <div className={`flex items-start gap-3 max-w-[85%] ${msg.role === 'user' ? 'flex-row-reverse' : 'flex-row'}`}>
+                      {/* Avatar */}
+                      <div className={`flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center ${
+                        msg.role === 'user' 
+                          ? 'bg-blue-600 text-white' 
+                          : 'bg-gray-200 text-gray-600'
+                      }`}>
+                        {msg.role === 'user' ? (
+                          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 9A3.75 3.75 0 1 1 8.25 9a3.75 3.75 0 0 1 7.5 0zM4.5 19.5a7.5 7.5 0 0 1 15 0v.75A2.25 2.25 0 0 1 17.25 22.5h-10.5A2.25 2.25 0 0 1 4.5 20.25v-.75z" />
+                          </svg>
+                        ) : (
+                          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09zM18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 00-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 002.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 002.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 00-2.456 2.456zM16.894 20.567L16.5 21.75l-.394-1.183a2.25 2.25 0 00-1.423-1.423L13.5 18.75l1.183-.394a2.25 2.25 0 001.423-1.423l.394-1.183.394 1.183a2.25 2.25 0 001.423 1.423l1.183.394-1.183.394a2.25 2.25 0 00-1.423 1.423z" />
+                          </svg>
+                        )}
+                      </div>
+                      
+                      {/* Message bubble */}
+                      <div className="flex flex-col">
+                        <div
+                          className={`px-4 py-3 rounded-2xl shadow-sm ${
+                            msg.role === 'user'
+                              ? 'bg-blue-600 text-white rounded-br-md'
+                              : 'bg-gray-100 text-gray-900 rounded-bl-md'
+                          }`}
+                        >
+                          <div className="whitespace-pre-wrap leading-relaxed text-sm">{msg.text}</div>
+                        </div>
+                        
+                        {/* Timestamp */}
+                        {msg.timestamp && (
+                          <div className={`text-xs text-gray-500 mt-1 ${msg.role === 'user' ? 'text-right' : 'text-left'}`}>
+                            {formatTimestamp(msg.timestamp)}
+                          </div>
+                        )}
+                      </div>
                     </div>
-                  </div>
+                  </motion.div>
                 ))}
 
                 {loading && (
-                  <div className="flex justify-start">
-                    <div className="max-w-[80%] px-6 py-4 rounded-2xl bg-white border border-gray-200 shadow-sm">
-                      <div className="flex items-center gap-2 text-gray-600">
-                        <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-                        <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-                        <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
-                      </div>
+                  <motion.div
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.2 }}
+                    className="flex justify-start mb-3"
+                  >
+                    <div className="flex items-center space-x-2 text-sm text-gray-500 italic">
+                      <div className="w-2 h-2 rounded-full bg-gray-300" />
+                      <div className="animate-pulse">Macrowise is typing{typingDots}</div>
                     </div>
-                  </div>
+                  </motion.div>
                 )}
 
                 <div ref={chatEndRef} />
@@ -324,9 +413,24 @@ function Page() {
             )}
           </div>
 
+          {/* Scroll to bottom button */}
+          {showScrollButton && (
+            <motion.button
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.9 }}
+              onClick={scrollToBottom}
+              className="fixed bottom-24 right-6 bg-gray-200 p-2 rounded-full shadow-md hover:scale-105 transition"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5 text-gray-700">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
+              </svg>
+            </motion.button>
+          )}
+
           <div className="border-t border-gray-200 bg-white/80 backdrop-blur-md p-6">
             <div className="max-w-3xl mx-auto">
-              <div className="flex items-end gap-3 bg-white rounded-2xl border-2 border-gray-200 focus-within:border-gray-400 transition-all shadow-sm">
+              <div className="flex items-end gap-3 bg-white rounded-2xl border-2 border-gray-200 focus-within:border-gray-400 transition-all shadow-lg hover:shadow-xl min-h-[60px] max-h-[400px] overflow-hidden">
                 <textarea
                   ref={textareaRef}
                   value={input}
@@ -337,14 +441,21 @@ function Page() {
                       ? 'Paste or describe financial news to analyze...'
                       : 'Ask me anything about investing...'
                   }
-                  className="flex-1 px-6 py-4 bg-transparent resize-none focus:outline-none text-gray-900 placeholder-gray-400"
+                  className="flex-1 px-6 py-4 bg-transparent resize-none focus:outline-none text-gray-900 placeholder-gray-400 overflow-y-auto"
+                  style={{ 
+                    maxHeight: '120px !important', 
+                    minHeight: '40px !important',
+                    height: '40px !important',
+                    lineHeight: '1.5',
+                    boxSizing: 'border-box'
+                  }}
                   rows={1}
                   disabled={loading}
                 />
                 <button
                   onClick={handleSubmit}
                   disabled={loading || !input.trim()}
-                  className="m-2 p-3 bg-gray-900 hover:bg-gray-800 text-white rounded-xl transition-all duration-200 disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="m-2 p-3 bg-gray-900 hover:bg-gray-800 text-white rounded-xl transition-all duration-200 disabled:opacity-40 disabled:cursor-not-allowed hover:cursor-pointer"
                 >
                   <svg
                     xmlns="http://www.w3.org/2000/svg"
@@ -362,9 +473,14 @@ function Page() {
                   </svg>
                 </button>
               </div>
-              <p className="text-xs text-gray-500 text-center mt-3">
-                Macrowise can make mistakes. Please verify important information.
-              </p>
+              <div className="flex justify-between items-center mt-3 px-2">
+                <p className="text-xs text-gray-500 flex-shrink-0">
+                  Press Enter to send, Shift + Enter for new line
+                </p>
+                <p className="text-xs text-gray-500 text-right flex-shrink-0">
+                  Macrowise can make mistakes. Please verify important information.
+                </p>
+              </div>
             </div>
           </div>
         </main>
