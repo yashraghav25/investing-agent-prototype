@@ -75,7 +75,7 @@ export default function Landing() {
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-6">
             <button
               onClick={handleGetStarted}
-              className="group px-8 py-4 bg-gray-900 hover:bg-gray-800 text-white font-semibold rounded-xl transition-all duration-200 shadow-lg hover:shadow-xl flex items-center gap-2"
+              className="group px-8 py-4 bg-gray-900 hover:bg-gray-800 text-white font-semibold rounded-xl transition-all duration-200 shadow-lg hover:shadow-xl flex items-center gap-2 hover:cursor-pointer"
             >
               Get Started
               <ArrowRightIcon />
@@ -84,7 +84,7 @@ export default function Landing() {
               onClick={() => {
                 document.getElementById('features')?.scrollIntoView({ behavior: 'smooth' });
               }}
-              className="px-8 py-4 bg-white hover:bg-gray-50 text-gray-900 font-semibold rounded-xl transition-all duration-200 border-2 border-gray-200 hover:border-gray-300"
+              className="px-8 py-4 bg-white hover:bg-gray-50 text-gray-900 font-semibold rounded-xl transition-all duration-200 border-2 border-gray-200 hover:border-gray-300 hover:cursor-pointer"
             >
               Learn More
             </button>
