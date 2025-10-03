@@ -1,30 +1,5 @@
 import React, { useEffect, useState } from "react";
 import Header from "../components/Header";
-import {
-  Chart as ChartJS,
-  CategoryScale,
-  LinearScale,
-  PointElement,
-  LineElement,
-  BarElement,
-  Title,
-  Tooltip,
-  Legend,
-  Filler,
-} from "chart.js";
-import { Line, Bar } from "react-chartjs-2";
-
-ChartJS.register(
-  CategoryScale,
-  LinearScale,
-  PointElement,
-  LineElement,
-  BarElement,
-  Title,
-  Tooltip,
-  Legend,
-  Filler
-);
 
 // ---------------- Types ----------------
 type MetaItem = { symbol: string; sector: string };
@@ -78,7 +53,8 @@ function computeStats(rows: ParsedRow[]): Stats | null {
 
   const mean = closes.reduce((a, b) => a + b, 0) / (closes.length || 1);
   const variance =
-    closes.reduce((acc, v) => acc + Math.pow(v - mean, 2), 0) / (closes.length || 1);
+    closes.reduce((acc, v) => acc + Math.pow(v - mean, 2), 0) /
+    (closes.length || 1);
   const volatility = Math.sqrt(variance);
 
   const avgVolume = volumes.reduce((a, b) => a + b, 0) / (volumes.length || 1);
@@ -124,23 +100,29 @@ function formatNumberShort(v: number) {
 function parseStockCSV(text: string): ParsedRow[] {
   // quick HTML detection (common symptom: SPA served instead of CSV)
   const trimmed = text.trimStart();
-  if (trimmed.startsWith("<!doctype") || trimmed.startsWith("<html") || trimmed.startsWith("<!DOCTYPE")) {
-    throw new Error("CSV fetch returned HTML (likely the app shell). Check your server/static route or dev proxy.");
+  if (
+    trimmed.startsWith("<!doctype") ||
+    trimmed.startsWith("<html") ||
+    trimmed.startsWith("<!DOCTYPE")
+  ) {
+    throw new Error(
+      "CSV fetch returned HTML (likely the app shell). Check your server/static route or dev proxy."
+    );
   }
 
-  const lines = text.split(/\r?\n/).map(l => l.replace(/\r/g, ""));
+  const lines = text.split(/\r?\n/).map((l) => l.replace(/\r/g, ""));
   if (!lines.length) return [];
 
   // remove BOM
-  if (lines[0] && lines[0].charCodeAt(0) === 0xfeff) lines[0] = lines[0].slice(1);
+  if (lines[0] && lines[0].charCodeAt(0) === 0xfeff)
+    lines[0] = lines[0].slice(1);
 
   const dateRegex = /^\s*\d{4}-\d{2}-\d{2}\b/; // start with YYYY-MM-DD
-  const headerCandidates: string[] = [];
 
   // helpers: column name synonyms
   const synonyms: Record<string, string[]> = {
-    date: ["date", "Date", "Date." , "timestamp"],
-    close: ["close", "Close", "Close*","Close("],
+    date: ["date", "Date", "Date.", "timestamp"],
+    close: ["close", "Close", "Close*", "Close("],
     high: ["high", "High"],
     low: ["low", "Low"],
     open: ["open", "Open"],
@@ -149,7 +131,10 @@ function parseStockCSV(text: string): ParsedRow[] {
 
   function tokenToKey(tok: string): string | null {
     if (!tok) return null;
-    const cleaned = tok.trim().replace(/[^a-zA-Z0-9]/g, "").toLowerCase();
+    const cleaned = tok
+      .trim()
+      .replace(/[^a-zA-Z0-9]/g, "")
+      .toLowerCase();
     for (const key of Object.keys(synonyms)) {
       for (const syn of synonyms[key]) {
         if (syn.toLowerCase().replace(/[^a-z0-9]/g, "") === cleaned) return key;
@@ -160,7 +145,7 @@ function parseStockCSV(text: string): ParsedRow[] {
 
   function splitCSVLine(line: string): string[] {
     // basic split — assumes no complex quoted commas (if you have quoted fields, switch to PapaParse).
-    const parts = line.split(",").map(p => p.trim());
+    const parts = line.split(",").map((p) => p.trim());
     return parts;
   }
 
@@ -172,8 +157,9 @@ function parseStockCSV(text: string): ParsedRow[] {
     if (!ln) continue;
     const toks = splitCSVLine(ln);
     // If many tokens match synonyms -> treat as header
-    const matched = toks.map(t => tokenToKey(t)).filter(Boolean) as string[];
-    if (matched.length >= 3) { // header if 3+ columns recognized (tunable)
+    const matched = toks.map((t) => tokenToKey(t)).filter(Boolean) as string[];
+    if (matched.length >= 3) {
+      // header if 3+ columns recognized (tunable)
       headerIndex = i;
       headerTokens = toks;
       break;
@@ -208,7 +194,7 @@ function parseStockCSV(text: string): ParsedRow[] {
         break;
       }
       const toks = splitCSVLine(lines[i]);
-      if (toks.some(t => dateRegex.test(t))) {
+      if (toks.some((t) => dateRegex.test(t))) {
         dataStart = i;
         break;
       }
@@ -231,7 +217,8 @@ function parseStockCSV(text: string): ParsedRow[] {
     const firstTok = toks[0] || "";
     if (!firstTok) continue;
     if (/^ticker\b/i.test(firstTok)) continue;
-    if (/^date\s*[,]*$/i.test(firstTok) && toks.slice(1).every(x => x === "")) continue;
+    if (/^date\s*[,]*$/i.test(firstTok) && toks.slice(1).every((x) => x === ""))
+      continue;
 
     // find which token is date (prefer token 0)
     let dateTokIndex = -1;
@@ -285,14 +272,27 @@ function parseStockCSV(text: string): ParsedRow[] {
     }
 
     // Clean numeric strings: some CSVs contain things like 'EURINR=X' in header rows we skip earlier
-    const close = parseNumberSafe(String(closeS ?? "").replace(/[^0-9.+-eE]/g, ""));
-    const high = parseNumberSafe(String(highS ?? "").replace(/[^0-9.+-eE]/g, ""));
+    const close = parseNumberSafe(
+      String(closeS ?? "").replace(/[^0-9.+-eE]/g, "")
+    );
+    const high = parseNumberSafe(
+      String(highS ?? "").replace(/[^0-9.+-eE]/g, "")
+    );
     const low = parseNumberSafe(String(lowS ?? "").replace(/[^0-9.+-eE]/g, ""));
-    const open = parseNumberSafe(String(openS ?? "").replace(/[^0-9.+-eE]/g, ""));
-    const volume = parseNumberSafe(String(volS ?? "").replace(/[^0-9.+-eE]/g, ""));
+    const open = parseNumberSafe(
+      String(openS ?? "").replace(/[^0-9.+-eE]/g, "")
+    );
+    const volume = parseNumberSafe(
+      String(volS ?? "").replace(/[^0-9.+-eE]/g, "")
+    );
 
     // final basic validation: date present and at least one numeric value
-    if (!date || (!Number.isFinite(close) && !Number.isFinite(high) && !Number.isFinite(low))) {
+    if (
+      !date ||
+      (!Number.isFinite(close) &&
+        !Number.isFinite(high) &&
+        !Number.isFinite(low))
+    ) {
       continue;
     }
 
@@ -310,8 +310,17 @@ function parseStockCSV(text: string): ParsedRow[] {
 }
 
 // ---------------- small render subcomponents ----------------
-function Sparkline({ values = [], width = 300, height = 48 }: { values?: number[]; width?: number; height?: number }) {
-  if (!values || values.length === 0) return <div className="w-full h-12 text-xs text-gray-400">no data</div>;
+function Sparkline({
+  values = [],
+  width = 300,
+  height = 48,
+}: {
+  values?: number[];
+  width?: number;
+  height?: number;
+}) {
+  if (!values || values.length === 0)
+    return <div className="w-full h-12 text-xs text-gray-400">no data</div>;
 
   const min = Math.min(...values);
   const max = Math.max(...values);
@@ -346,7 +355,8 @@ function Sparkline({ values = [], width = 300, height = 48 }: { values?: number[
 }
 
 function MiniVolume({ volumes = [] }: { volumes?: number[] }) {
-  if (!volumes || volumes.length === 0) return <div className="w-full h-6 text-xs text-gray-400">no vol</div>;
+  if (!volumes || volumes.length === 0)
+    return <div className="w-full h-6 text-xs text-gray-400">no vol</div>;
   const width = 300;
   const height = 24;
   const max = Math.max(...volumes) || 1;
@@ -356,7 +366,102 @@ function MiniVolume({ volumes = [] }: { volumes?: number[] }) {
       {volumes.map((v, i) => {
         const h = (v / max) * height;
         const x = i * barW;
-        return <rect key={i} x={x + 0.5} y={height - h} width={Math.max(1, barW - 1)} height={h} className="fill-gray-400" />;
+        return (
+          <rect
+            key={i}
+            x={x + 0.5}
+            y={height - h}
+            width={Math.max(1, barW - 1)}
+            height={h}
+            className="fill-gray-400"
+          />
+        );
+      })}
+    </svg>
+  );
+}
+
+// ---------------- Candlestick chart (responsive SVG) ----------------
+function CandleChart({
+  rows,
+  height = 256,
+  padding = 16,
+}: {
+  rows: ParsedRow[];
+  height?: number;
+  padding?: number;
+}) {
+  if (!rows || rows.length === 0)
+    return <div className="w-full h-64 text-xs text-gray-400">no data</div>;
+
+  const highs = rows.map((r) => r.high).filter((v) => Number.isFinite(v));
+  const lows = rows.map((r) => r.low).filter((v) => Number.isFinite(v));
+  const maxHigh = Math.max(...highs);
+  const minLow = Math.min(...lows);
+  const range = maxHigh - minLow || 1;
+
+  const width = Math.max(320, rows.length * 6 + padding * 2);
+  const stepX = (width - padding * 2) / Math.max(1, rows.length - 1);
+  const bodyWidth = Math.max(2, stepX * 0.6);
+
+  function yScale(v: number) {
+    const clamped = Math.min(maxHigh, Math.max(minLow, v));
+    const t = (clamped - minLow) / range;
+    return height - padding - t * (height - padding * 2);
+  }
+
+  return (
+    <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-64">
+      {/* y gridlines */}
+      {Array.from({ length: 5 }).map((_, idx) => {
+        const y = padding + ((height - padding * 2) * idx) / 4;
+        return (
+          <line
+            key={idx}
+            x1={0}
+            x2={width}
+            y1={y}
+            y2={y}
+            className="stroke-gray-200"
+            strokeWidth={1}
+          />
+        );
+      })}
+
+      {rows.map((r, i) => {
+        const x = padding + i * stepX;
+        const yHigh = yScale(r.high);
+        const yLow = yScale(r.low);
+        const yOpen = yScale(r.open);
+        const yClose = yScale(r.close);
+        const isUp = r.close >= r.open;
+        const colorClass = isUp ? "#16a34a" : "#dc2626"; // tailwind green-600 / red-600
+        const bodyTop = Math.min(yOpen, yClose);
+        const bodyBottom = Math.max(yOpen, yClose);
+        const bodyH = Math.max(1, bodyBottom - bodyTop);
+        return (
+          <g key={i}>
+            {/* wick */}
+            <line
+              x1={x}
+              x2={x}
+              y1={yHigh}
+              y2={yLow}
+              stroke={colorClass}
+              strokeWidth={1}
+            />
+            {/* body */}
+            <rect
+              x={x - bodyWidth / 2}
+              y={bodyTop}
+              width={bodyWidth}
+              height={bodyH}
+              fill={colorClass}
+              opacity={0.85}
+              rx={1}
+            />
+          </g>
+        );
       })}
     </svg>
   );
@@ -379,7 +484,8 @@ const UserAnalytics: React.FC = () => {
       try {
         setLoadingMeta(true);
         const resp = await fetch("/data_lake/meta/stocks_meta.csv");
-        if (!resp.ok) throw new Error("stocks_meta.csv not found at /data_lake/meta/");
+        if (!resp.ok)
+          throw new Error("stocks_meta.csv not found at /data_lake/meta/");
         const text = await resp.text();
         const lines = text
           .split(/\r?\n/)
@@ -390,7 +496,10 @@ const UserAnalytics: React.FC = () => {
             const parts = l.split(",").map((p) => p.trim());
             if (/^symbol$/i.test(parts[0])) return null;
             if (!parts[0]) return null;
-            return { symbol: parts[0], sector: parts[1] || "Unknown" } as MetaItem;
+            return {
+              symbol: parts[0],
+              sector: parts[1] || "Unknown",
+            } as MetaItem;
           })
           .filter(Boolean) as MetaItem[];
         if (mounted) setMeta(parsed);
@@ -413,7 +522,11 @@ const UserAnalytics: React.FC = () => {
       setDataMap((prev) => ({ ...prev, [m.symbol]: { loading: true } }));
       (async function fetchSymbol(symbol: string) {
         // try fetching from /data_lake/structured/
-        const tryPaths = [`/data_lake/structured/${symbol}.csv`, `/data_lake/structured/${symbol}=X.csv`, `/data_lake/structured/${symbol.toUpperCase()}.csv`];
+        const tryPaths = [
+          `/data_lake/structured/${symbol}.csv`,
+          `/data_lake/structured/${symbol}=X.csv`,
+          `/data_lake/structured/${symbol.toUpperCase()}.csv`,
+        ];
         let text: string | null = null;
         for (const p of tryPaths) {
           try {
@@ -426,25 +539,40 @@ const UserAnalytics: React.FC = () => {
           }
         }
         if (!text) {
-          setDataMap((prev) => ({ ...prev, [symbol]: { loading: false, error: "CSV not found" } }));
+          setDataMap((prev) => ({
+            ...prev,
+            [symbol]: { loading: false, error: "CSV not found" },
+          }));
           return;
         }
 
         try {
           const rows = parseStockCSV(text);
           if (!rows.length) {
-            setDataMap((prev) => ({ ...prev, [symbol]: { loading: false, error: "No valid rows" } }));
+            setDataMap((prev) => ({
+              ...prev,
+              [symbol]: { loading: false, error: "No valid rows" },
+            }));
             return;
           }
           rows.sort((a, b) => (a.date > b.date ? 1 : a.date < b.date ? -1 : 0));
           const stats = computeStats(rows);
           if (!stats) {
-            setDataMap((prev) => ({ ...prev, [symbol]: { loading: false, error: "Could not compute stats" } }));
+            setDataMap((prev) => ({
+              ...prev,
+              [symbol]: { loading: false, error: "Could not compute stats" },
+            }));
             return;
           }
-          setDataMap((prev) => ({ ...prev, [symbol]: { loading: false, error: null, stats } }));
+          setDataMap((prev) => ({
+            ...prev,
+            [symbol]: { loading: false, error: null, stats },
+          }));
         } catch (e: any) {
-          setDataMap((prev) => ({ ...prev, [symbol]: { loading: false, error: e?.message || "Parse error" } }));
+          setDataMap((prev) => ({
+            ...prev,
+            [symbol]: { loading: false, error: e?.message || "Parse error" },
+          }));
         }
       })(m.symbol);
     });
@@ -467,7 +595,9 @@ const UserAnalytics: React.FC = () => {
         <div className="max-w-7xl mx-auto">
           <div className="flex items-center justify-between mb-6">
             <div>
-              <h1 className="text-3xl font-bold text-gray-900 drop-shadow-lg">User Analytics</h1>
+              <h1 className="text-3xl font-bold text-gray-900 drop-shadow-lg">
+                User Analytics
+              </h1>
               <p className="text-sm text-gray-700 mt-1"></p>
             </div>
             <div>
@@ -481,18 +611,26 @@ const UserAnalytics: React.FC = () => {
                       return r.text();
                     })
                     .then((text) => {
-                      const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+                      const lines = text
+                        .split(/\r?\n/)
+                        .map((l) => l.trim())
+                        .filter(Boolean);
                       const parsed = lines
                         .map((l) => {
                           const parts = l.split(",").map((p) => p.trim());
                           if (/^symbol$/i.test(parts[0])) return null;
                           if (!parts[0]) return null;
-                          return { symbol: parts[0], sector: parts[1] || "Unknown" } as MetaItem;
+                          return {
+                            symbol: parts[0],
+                            sector: parts[1] || "Unknown",
+                          } as MetaItem;
                         })
                         .filter(Boolean) as MetaItem[];
                       setMeta(parsed);
                     })
-                    .catch((e) => setGlobalError(e?.message || "Failed to reload"))
+                    .catch((e) =>
+                      setGlobalError(e?.message || "Failed to reload")
+                    )
                     .finally(() => setLoadingMeta(false));
                 }}
                 className="bg-gray-800 hover:bg-gray-900 text-white font-semibold px-4 py-2 rounded-xl shadow-lg transition-all duration-200 hover:cursor-pointer hover:scale-[1.02] active:scale-95"
@@ -502,7 +640,11 @@ const UserAnalytics: React.FC = () => {
             </div>
           </div>
 
-          {globalError && <div className="bg-red-100 text-red-800 p-3 rounded mb-4">{globalError}</div>}
+          {globalError && (
+            <div className="bg-red-100 text-red-800 p-3 rounded mb-4">
+              {globalError}
+            </div>
+          )}
 
           {loadingMeta ? (
             <div className="text-gray-700">Loading stock list...</div>
@@ -512,10 +654,15 @@ const UserAnalytics: React.FC = () => {
                 const entry = dataMap[m.symbol] || { loading: true };
                 const { loading, error, stats } = entry;
                 return (
-                  <div key={m.symbol} className="bg-white rounded-2xl p-4 shadow-lg border border-gray-200">
+                  <div
+                    key={m.symbol}
+                    className="bg-white rounded-2xl p-4 shadow-lg border border-gray-200"
+                  >
                     <div className="flex items-start justify-between">
                       <div>
-                        <div className="text-lg font-semibold text-gray-900">{m.symbol}</div>
+                        <div className="text-lg font-semibold text-gray-900">
+                          {m.symbol}
+                        </div>
                         <div className="text-xs text-gray-500">{m.sector}</div>
                       </div>
                       <div className="text-right">
@@ -525,9 +672,18 @@ const UserAnalytics: React.FC = () => {
                           <div className="text-sm text-red-600">No data</div>
                         ) : (
                           <>
-                            <div className="text-xl font-bold text-gray-900">{stats!.latest.close.toFixed(3)}</div>
-                            <div className={`text-sm font-medium ${stats!.pctChange >= 0 ? "text-green-600" : "text-red-600"}`}>
-                              {stats!.pctChange >= 0 ? "▲" : "▼"} {stats!.pctChange.toFixed(2)}%
+                            <div className="text-xl font-bold text-gray-900">
+                              {stats!.latest.close.toFixed(3)}
+                            </div>
+                            <div
+                              className={`text-sm font-medium ${
+                                stats!.pctChange >= 0
+                                  ? "text-green-600"
+                                  : "text-red-600"
+                              }`}
+                            >
+                              {stats!.pctChange >= 0 ? "▲" : "▼"}{" "}
+                              {stats!.pctChange.toFixed(2)}%
                             </div>
                           </>
                         )}
@@ -536,10 +692,15 @@ const UserAnalytics: React.FC = () => {
 
                     <div className="mt-3">
                       {loading ? null : error ? (
-                        <div className="text-xs text-gray-500">Reason: {error}</div>
+                        <div className="text-xs text-gray-500">
+                          Reason: {error}
+                        </div>
                       ) : (
                         <>
-                          <div className="w-full h-12 cursor-pointer" onClick={() => openModal(m.symbol)}>
+                          <div
+                            className="w-full h-12 cursor-pointer"
+                            onClick={() => openModal(m.symbol)}
+                          >
                             <Sparkline values={stats!.closes} />
                           </div>
 
@@ -548,22 +709,50 @@ const UserAnalytics: React.FC = () => {
                           </div>
 
                           <div className="mt-3 flex items-center justify-between">
-                            <div className="text-xs text-gray-600">Vol avg: <span className="font-medium text-gray-900">{formatNumberShort(stats!.avgVolume)}</span></div>
-                            <div className="text-xs text-gray-600">Volatility: <span className="font-medium text-gray-900">{stats!.volatility.toFixed(3)}</span></div>
+                            <div className="text-xs text-gray-600">
+                              Vol avg:{" "}
+                              <span className="font-medium text-gray-900">
+                                {formatNumberShort(stats!.avgVolume)}
+                              </span>
+                            </div>
+                            <div className="text-xs text-gray-600">
+                              Volatility:{" "}
+                              <span className="font-medium text-gray-900">
+                                {stats!.volatility.toFixed(3)}
+                              </span>
+                            </div>
                             <div>
-                              <span className={`px-3 py-1 rounded-full text-xs font-semibold ${stats!.grade === "A" ? "bg-green-100 text-green-800" : stats!.grade === "B" ? "bg-yellow-100 text-yellow-800" : "bg-red-100 text-red-800"}`}>
+                              <span
+                                className={`px-3 py-1 rounded-full text-xs font-semibold ${
+                                  stats!.grade === "A"
+                                    ? "bg-green-100 text-green-800"
+                                    : stats!.grade === "B"
+                                    ? "bg-yellow-100 text-yellow-800"
+                                    : "bg-red-100 text-red-800"
+                                }`}
+                              >
                                 {stats!.grade}
                               </span>
                             </div>
                           </div>
 
-                          <div className="mt-3 text-xs text-gray-600">Momentum (since start): <span className="font-medium">{stats!.momentum.toFixed(2)}%</span></div>
+                          <div className="mt-3 text-xs text-gray-600">
+                            Momentum (since start):{" "}
+                            <span className="font-medium">
+                              {stats!.momentum.toFixed(2)}%
+                            </span>
+                          </div>
                         </>
                       )}
                     </div>
 
                     <div className="mt-3 flex justify-end">
-                      <button onClick={() => openModal(m.symbol)} className="text-sm text-gray-700 underline hover:cursor-pointer hover:text-gray-900 transition-all duration-200">Open chart</button>
+                      <button
+                        onClick={() => openModal(m.symbol)}
+                        className="text-sm text-gray-700 underline hover:cursor-pointer hover:text-gray-900 transition-all duration-200"
+                      >
+                        Open chart
+                      </button>
                     </div>
                   </div>
                 );
@@ -581,10 +770,17 @@ const UserAnalytics: React.FC = () => {
             <div className="flex items-start justify-between">
               <div>
                 <h2 className="text-2xl font-bold">{modalSymbol}</h2>
-                <div className="text-sm text-gray-600">Full interactive chart</div>
+                <div className="text-sm text-gray-600">
+                  Full interactive chart
+                </div>
               </div>
               <div>
-                <button onClick={closeModal} className="px-3 py-1 rounded bg-gray-100 hover:cursor-pointer transition-all duration-200 hover:bg-red-600 hover:text-white">Close</button>
+                <button
+                  onClick={closeModal}
+                  className="px-3 py-1 rounded bg-gray-100 hover:cursor-pointer transition-all duration-200 hover:bg-red-600 hover:text-white"
+                >
+                  Close
+                </button>
               </div>
             </div>
 
@@ -592,63 +788,36 @@ const UserAnalytics: React.FC = () => {
               {dataMap[modalSymbol] && dataMap[modalSymbol].stats ? (
                 (() => {
                   const stats = dataMap[modalSymbol].stats!;
-                  const labels = stats.rows.map((r) => r.date);
-                  const lineData = {
-                    labels,
-                    datasets: [
-                      {
-                        label: "Close",
-                        data: stats.rows.map((r) => r.close),
-                        tension: 0.2,
-                        fill: false,
-                        borderWidth: 2,
-                        pointRadius: 0,
-                      },
-                    ],
-                  };
-
-                  const barData = {
-                    labels,
-                    datasets: [
-                      {
-                        label: "Volume",
-                        data: stats.rows.map((r) => r.volume),
-                        barPercentage: 1.0,
-                        categoryPercentage: 1.0,
-                      },
-                    ],
-                  };
-
-                  const lineOptions = {
-                    responsive: true,
-                    plugins: {
-                      legend: { display: true },
-                      title: { display: false },
-                      tooltip: { mode: "index" as const, intersect: false },
-                    },
-                    interaction: { mode: "index" as const, intersect: false },
-                    scales: { x: { display: true }, y: { display: true } },
-                  };
-
-                  const barOptions = {
-                    responsive: true,
-                    plugins: { legend: { display: false }, tooltip: { mode: "index" as const } },
-                    scales: { x: { display: true }, y: { display: true } },
-                  };
+                  const volumes = stats.rows.map((r) => r.volume || 0);
 
                   return (
                     <>
                       <div className="w-full h-64">
-                        <Line data={lineData} options={lineOptions} />
+                        <CandleChart rows={stats.rows} />
                       </div>
-                      <div className="mt-4 w-full h-36">
-                        <Bar data={barData} options={barOptions} />
+                      <div className="mt-2 w-full">
+                        <MiniVolume volumes={volumes} />
                       </div>
 
                       <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <div className="bg-gray-50 p-4 rounded">Latest close: <div className="text-lg font-semibold">{stats.latest.close.toFixed(3)}</div></div>
-                        <div className="bg-gray-50 p-4 rounded">Change (1d): <div className="text-lg font-semibold">{stats.pctChange.toFixed(2)}%</div></div>
-                        <div className="bg-gray-50 p-4 rounded">Grade: <div className="text-lg font-semibold">{stats.grade}</div></div>
+                        <div className="bg-gray-50 p-4 rounded">
+                          Latest close:{" "}
+                          <div className="text-lg font-semibold">
+                            {stats.latest.close.toFixed(3)}
+                          </div>
+                        </div>
+                        <div className="bg-gray-50 p-4 rounded">
+                          Change (1d):{" "}
+                          <div className="text-lg font-semibold">
+                            {stats.pctChange.toFixed(2)}%
+                          </div>
+                        </div>
+                        <div className="bg-gray-50 p-4 rounded">
+                          Grade:{" "}
+                          <div className="text-lg font-semibold">
+                            {stats.grade}
+                          </div>
+                        </div>
                       </div>
                     </>
                   );
