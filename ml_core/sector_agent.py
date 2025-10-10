@@ -359,34 +359,86 @@ class SectorAgent:
             """
 
         prompt = f"""
-		Sector: {self.sector_name}
-		User question/news: {news_text}
+		You are a senior sector analyst writing a comprehensive market analysis. Create a detailed, professional report that is AT LEAST 500 words long.
 
-		Retrieved context (RAG):
+		Sector: {self.sector_name}
+		Input: {news_text}
+		Input Type: {input_type}
+
+		Retrieved Market Context:
 		{context}
+
 {quantitative_section}
 
-		Please provide:
-		1) A brief, optimistic summary of upside impact (2-3 bullets)
-		2) Key positive catalysts (2 bullets)
-		3) Risks to monitor (1-2 bullets, concise)
-		4) Suggested positioning or next step (1 short line)
-		5) Confidence assessment based on technical indicators{f" and news impact" if input_type == "news" else ""}
+		Write a comprehensive analysis that includes:
+
+		1. EXECUTIVE SUMMARY (2-3 paragraphs)
+		   - Overall sector outlook and key implications
+		   - Primary market drivers and their expected impact
+		   - Summary of price predictions and confidence levels
+
+		2. QUANTITATIVE ANALYSIS
+		   - Detailed technical analysis with specific price levels
+		   - Market sentiment indicators (RSI, MACD, support/resistance)
+		   - Price predictions with clear explanation of methodology
+		   - Confidence assessment based on technical factors
+
+		3. QUALITATIVE ASSESSMENT
+		   - Market context from retrieved information
+		   - Key catalysts and their expected timeline
+		   - Risk factors with potential impact assessment
+		   - Cross-sector implications and second-order effects
+
+		4. INVESTMENT IMPLICATIONS
+		   - Specific recommendations with clear rationale
+		   - Entry/exit strategies with price targets
+		   - Risk management considerations
+		   - Timeline expectations
+
+		5. MONITORING & NEXT STEPS
+		   - Key metrics to track
+		   - Upcoming catalysts or events
+		   - Scenario analysis and contingency plans
+
+		Requirements:
+		- Write AT LEAST 500 words
+		- Be specific about price levels, percentages, and timeframes
+		- Combine quantitative data with qualitative insights seamlessly
+		- Provide actionable investment advice
+		- Use professional financial analysis language
+		- Reference specific technical indicators and their implications
+
+		Return ONLY the comprehensive analysis text - no bullet points, no separate sections, just one flowing narrative.
 		"""
 
         result = openai_qualitative_analysis(prompt, openai_api_key)
 
-        return {
-            "impact": result.get("impact", ""),
-            "reasoning": result.get("reasoning", ""),
-            "baseline_price": baseline_price,
-            "news_impacted_price": news_impacted_price,
-            "price_change_percent": price_change_percent,
-            "confidence": conf,
-            "technical_indicators": technical_indicators,
-            "sentiment_score": sentiment_score,
-            "rag_context": context_chunks,
-            "rag_similarity_scores": [
-                r.get("similarity_score", 0) for r in rag_results
-            ],
-        }
+        # Extract the analysis text
+        analysis_text = ""
+        if isinstance(result, dict):
+            for k in ("impact", "text", "response", "result"):
+                if k in result and isinstance(result[k], str):
+                    analysis_text = result[k]
+                    break
+        elif isinstance(result, str):
+            analysis_text = result
+
+        # If no analysis generated, create a fallback
+        if not analysis_text or len(analysis_text.strip()) < 100:
+            analysis_text = f"""
+Sector Analysis: {self.sector_name}
+
+Based on the current market conditions and available data, the {self.sector_name} sector shows {sentiment_score.get('direction', 'neutral')} sentiment with a confidence level of {conf:.2f}.
+
+Technical indicators suggest {f'a baseline price prediction of {baseline_price:.2f}' if baseline_price else 'mixed technical signals'}{f' with a news-adjusted prediction of {news_impacted_price:.2f} representing a {price_change_percent:+.2f}% change' if input_type == 'news' and news_impacted_price and price_change_percent else ''}.
+
+The RSI at {technical_indicators.get('rsi', 50):.1f} indicates {f'overbought conditions' if technical_indicators.get('rsi', 50) > 70 else f'oversold conditions' if technical_indicators.get('rsi', 50) < 30 else 'neutral momentum'}. Support and resistance levels are identified at {technical_indicators.get('support', 0):.2f} and {technical_indicators.get('resistance', 0):.2f} respectively.
+
+Market context suggests {context[:200] if context else 'limited additional information available'}. Key considerations include {f'potential price volatility due to news impact' if input_type == 'news' else 'technical momentum factors'} and overall market sentiment trends.
+
+Investment implications center around {f'taking advantage of news-driven price movements' if input_type == 'news' and price_change_percent else 'positioning based on technical levels'}. Risk management should focus on the identified support/resistance levels with appropriate stop-loss positioning.
+
+Continued monitoring of technical indicators, market sentiment, and {f'news flow impact' if input_type == 'news' else 'sector-specific developments'} is recommended for optimal positioning.
+"""
+
+        return analysis_text
