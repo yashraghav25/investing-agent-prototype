@@ -688,16 +688,20 @@ Please reference your previous analysis, use evidence, and be explicit about ass
             # Quantitative block differs for news vs query
             if input_type == "news":
                 if baseline_price is not None:
-                    lines.append(f"Baseline Price (no news): {baseline_price:.2f}")
+                    lines.append(
+                        f"Technical Price Prediction (if no news): {baseline_price:.2f}"
+                    )
                 if news_impacted_price is not None:
-                    lines.append(f"News-Impacted Price: {news_impacted_price:.2f}")
+                    lines.append(
+                        f"News-Adjusted Price Prediction: {news_impacted_price:.2f}"
+                    )
                 if price_change_percent is not None:
                     lines.append(
-                        f"Price Change from News: {price_change_percent:+.2f}%"
+                        f"Expected Price Impact from News: {price_change_percent:+.2f}%"
                     )
             else:
                 if baseline_price is not None:
-                    lines.append(f"Predicted Price: {baseline_price:.2f}")
+                    lines.append(f"Technical Price Prediction: {baseline_price:.2f}")
 
             # Key technical indicators (only a few highlights to keep readable)
             try:
@@ -728,26 +732,47 @@ Please reference your previous analysis, use evidence, and be explicit about ass
 
         base_report = "\n".join(lines)
 
-        # Optional final LLM synthesis into a cohesive long-form narrative
+        # Optional final LLM synthesis into a comprehensive long-form narrative (500+ words)
         if synthesize_with_llm and openai_api_key:
             try:
                 synthesis_prompt = f"""
-You are a chief investment strategist. Read the structured multi-sector analysis below and produce a single polished report that:
-- Starts with a crisp Executive Summary (4-6 sentences)
-- Explains cross-sector transmission channels and second-order effects
-- Summarizes each sector in its own short subsection (qualitative + quantitative)
-- Clearly states baseline price vs news-impacted price for news inputs, or baseline only for queries
-- Lists 3-5 key risks and 3-5 monitoring items
-- Ends with a balanced final stance and next steps
+You are a senior investment analyst writing a comprehensive market research report. Create a detailed, professional analysis that is AT LEAST 500 words long.
 
-Keep it factual and concise but sufficiently detailed. Do NOT invent data. Use only the information provided.
+Structure your report with these sections:
+1. EXECUTIVE SUMMARY (3-4 paragraphs)
+   - Key market implications and overall outlook
+   - Primary sector impacts and cross-sector effects
+   - Expected price movements and confidence levels
+
+2. SECTOR-BY-SECTOR ANALYSIS (detailed subsections)
+   - For each relevant sector, provide:
+     * Current technical position and market sentiment
+     * Specific price predictions (baseline vs news-impacted for news inputs)
+     * Key catalysts and risk factors
+     * Investment implications
+
+3. TECHNICAL ANALYSIS SUMMARY
+   - Overall market technical indicators
+   - Support/resistance levels
+   - Momentum and trend analysis
+
+4. RISK ASSESSMENT
+   - 5-7 key risks with detailed explanations
+   - Downside scenarios and probability estimates
+
+5. MONITORING & NEXT STEPS
+   - Key metrics to watch
+   - Timeline for expected developments
+   - Recommended actions
 
 Input Type: {input_type}
 Original Input:
 {input_text}
 
-Structured Analysis:
+Structured Analysis Data:
 {base_report}
+
+Write a comprehensive, professional report that provides deep insights. Use all available quantitative and qualitative data. Be specific about price predictions, technical levels, and market implications.
 """.strip()
 
                 llm_out = openai_qualitative_analysis(

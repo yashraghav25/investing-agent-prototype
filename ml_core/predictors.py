@@ -55,7 +55,7 @@ def openai_qualitative_analysis(
         return {"impact": "", "reasoning": "OpenAI not available / API key missing."}
 
     system_prompt = (
-        "You are an optimistic investment research assistant. "
+        "You are an investment research assistant. "
         "Provide concise, structured insights and highlight upside catalysts and risks."
     )
 
