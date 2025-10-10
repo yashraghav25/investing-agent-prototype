@@ -1,5 +1,6 @@
 import admin from "../config/firebase.js";
 import User from "../models/User.js";
+import { v4 as uuidv4 } from "uuid";
 
 export async function verifyToken(req, res) {
   const { firebaseToken } = req.body;
@@ -24,12 +25,14 @@ export async function verifyToken(req, res) {
     const existingUser = await User.findOne({ firebaseUid: uid });
 
     if (existingUser) {
-      // User exists - update last login
+      // User exists - update last login and append a new session_id
+      const newSessionId = uuidv4();
       const user = await User.findOneAndUpdate(
         { firebaseUid: uid },
         {
           lastLogin: new Date(),
           auth_provider,
+          $push: { session_ids: newSessionId },
         },
         { new: true }
       );
@@ -38,21 +41,25 @@ export async function verifyToken(req, res) {
         email: user.email,
         isNewUser: false,
         message: "Sign in successful",
+        session_id: newSessionId,
       });
     } else {
-      // New user - create account
+      // New user - create account with initial session_id
+      const newSessionId = uuidv4();
       const user = await User.create({
         firebaseUid: uid,
         email,
         auth_provider,
         name: decoded.name || "",
         lastLogin: new Date(),
+        session_ids: [newSessionId],
       });
       res.json({
         uid: user.firebaseUid,
         email: user.email,
         isNewUser: true,
         message: "Account created successfully",
+        session_id: newSessionId,
       });
     }
   } catch (err) {
