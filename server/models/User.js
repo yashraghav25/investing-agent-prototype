@@ -35,6 +35,12 @@ const userSchema = new mongoose.Schema(
       type: Date,
       default: Date.now,
     },
+    session_ids: [
+      {
+        type: String,
+        required: false,
+      },
+    ],
     //implement plan later
     // plan: {
     //   type: mongoose.Schema.Types.ObjectId,

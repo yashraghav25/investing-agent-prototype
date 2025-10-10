@@ -19,19 +19,43 @@ export const AuthApi = {
 
 export async function sendRequest(
   mode: "news" | "query",
-  payload: Record<string, any>
+  payload: Record<string, any>,
+  session_id?: string
 ): Promise<any> {
-  const url = mode === "news" ? "/api/news" : "/api/query";
+  let url = mode === "news" ? "/api/news/summarize" : "/api/query";
   let headers: Record<string, string> = {};
   const currentUser = auth.currentUser;
   if (currentUser) {
     const idToken = await currentUser.getIdToken();
     headers["Authorization"] = `Bearer ${idToken}`;
   }
+  if (session_id) {
+    payload.session_id = session_id;
+  }
   try {
     const response = await api.post(url, payload, { headers });
+    // For news, return summary; for query, return as-is
+    if (mode === "news" && response.data.summary) return response.data.summary;
     return response.data;
   } catch (error: any) {
     throw error.response?.data?.message || error.message || "Unknown error";
   }
+}
+
+export async function followUpChatReq(
+  question: string,
+  session_id: string
+): Promise<{ answer: string; session_id: string }> {
+  let headers: Record<string, string> = {};
+  const currentUser = auth.currentUser;
+  if (currentUser) {
+    const idToken = await currentUser.getIdToken();
+    headers["Authorization"] = `Bearer ${idToken}`;
+  }
+  const response = await api.post(
+    "/api/query/follow-up",
+    { question, session_id },
+    { headers }
+  );
+  return response.data; // { answer, session_id }
 }
