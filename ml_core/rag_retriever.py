@@ -13,16 +13,35 @@ Functions:
 """
 
 from typing import List, Dict, Optional, Tuple, Any
-from sentence_transformers import SentenceTransformer, util
 import os
 import math
 import joblib
 
+# Optional import: sentence-transformers (can pull in heavy deps like transformers/torchvision)
+# Make this module resilient if those packages are not available on the system.
+try:
+    from sentence_transformers import SentenceTransformer, util  # type: ignore
+
+    _SENTENCE_TRANSFORMERS_AVAILABLE = True
+except Exception as _e:  # pragma: no cover
+    SentenceTransformer = None  # type: ignore
+    util = None  # type: ignore
+    _SENTENCE_TRANSFORMERS_AVAILABLE = False
+    # Fallback deps for TF-IDF mode
+    from sklearn.feature_extraction.text import TfidfVectorizer  # type: ignore
+    from sklearn.metrics.pairwise import cosine_similarity  # type: ignore
+
 # Lazy model cache
-_MODEL: Optional[SentenceTransformer] = None
+_MODEL: Optional["SentenceTransformer"] = None
 
 
-def get_model(model_name: str = "all-MiniLM-L6-v2") -> SentenceTransformer:
+def get_model(model_name: str = "all-MiniLM-L6-v2"):
+    """Return a cached sentence-transformer model if available, else raise informative error."""
+    if not _SENTENCE_TRANSFORMERS_AVAILABLE:
+        raise RuntimeError(
+            "sentence-transformers is not installed or its dependencies are missing. "
+            "Install with: pip install sentence-transformers transformers --upgrade"
+        )
     global _MODEL
     if _MODEL is None:
         _MODEL = SentenceTransformer(model_name)
@@ -88,38 +107,52 @@ def embed_corpus_chunks(
     If cache_path provided and file exists, loads embeddings from disk (fast).
     Uses joblib for caching.
     """
-    model = get_model(model_name)
-    if cache_path and os.path.exists(cache_path):
-        try:
-            cached = joblib.load(cache_path)
-            # validate minimal shape
-            if (
-                isinstance(cached, dict)
-                and "corpus" in cached
-                and "embeddings" in cached
-            ):
-                if len(cached["corpus"]) == len(corpus):
-                    return cached["corpus"], cached["embeddings"]
-                # if corpus length mismatch, fall through to recompute
-        except Exception:
-            pass
-
     texts = [c["text"] for c in corpus]
     if not texts:
         return corpus, None
 
-    embeddings = model.encode(
-        texts, convert_to_tensor=True, batch_size=batch_size, show_progress_bar=False
-    )
-    if cache_path:
-        try:
-            joblib.dump(
-                {"corpus": corpus, "embeddings": embeddings}, cache_path, compress=3
-            )
-        except Exception:
-            pass
+    if _SENTENCE_TRANSFORMERS_AVAILABLE:
+        model = get_model(model_name)
+        if cache_path and os.path.exists(cache_path):
+            try:
+                cached = joblib.load(cache_path)
+                if (
+                    isinstance(cached, dict)
+                    and "corpus" in cached
+                    and "embeddings" in cached
+                    and len(cached["corpus"]) == len(corpus)
+                ):
+                    return cached["corpus"], cached["embeddings"]
+            except Exception:
+                pass
 
-    return corpus, embeddings
+        embeddings = model.encode(
+            texts,
+            convert_to_tensor=True,
+            batch_size=batch_size,
+            show_progress_bar=False,
+        )
+        if cache_path:
+            try:
+                joblib.dump(
+                    {"corpus": corpus, "embeddings": embeddings}, cache_path, compress=3
+                )
+            except Exception:
+                pass
+        return corpus, embeddings
+    else:
+        # TF-IDF fallback: return vectorizer + doc matrix as embeddings
+        vectorizer = TfidfVectorizer(stop_words="english", max_features=20000)
+        doc_matrix = vectorizer.fit_transform(texts)
+        embeddings = {"vectorizer": vectorizer, "doc_matrix": doc_matrix}
+        if cache_path:
+            try:
+                joblib.dump(
+                    {"corpus": corpus, "embeddings": embeddings}, cache_path, compress=3
+                )
+            except Exception:
+                pass
+        return corpus, embeddings
 
 
 def retrieve_context(
@@ -139,58 +172,93 @@ def retrieve_context(
     if not query:
         return []
 
-    model = get_model(model_name)
-
-    # If embeddings not passed, compute them on-the-fly (best to precompute using embed_corpus_chunks)
-    if corpus_embeddings is None:
+    results: List[Dict[str, Any]] = []
+    if _SENTENCE_TRANSFORMERS_AVAILABLE:
+        model = get_model(model_name)
+        if corpus_embeddings is None:
+            texts = [c["text"] for c in corpus]
+            if not texts:
+                return []
+            corpus_embeddings = model.encode(
+                texts, convert_to_tensor=True, show_progress_bar=False
+            )
+        query_emb = model.encode([query], convert_to_tensor=True)[0]
+        hits = util.semantic_search(query_emb, corpus_embeddings, top_k=top_k)
+        if not hits or not hits[0]:
+            return results
+        for hit in hits[0]:
+            idx = int(hit.get("corpus_id", 0))
+            score = float(hit.get("score", 0.0))
+            chunk_meta = corpus[idx]
+            results.append(
+                {
+                    "text": chunk_meta["text"],
+                    "source": chunk_meta.get("source"),
+                    "chunk_id": chunk_meta.get("chunk_id"),
+                    "score": score,
+                }
+            )
+        return results
+    else:
+        # TF-IDF fallback path
         texts = [c["text"] for c in corpus]
         if not texts:
             return []
-        corpus_embeddings = model.encode(
-            texts, convert_to_tensor=True, show_progress_bar=False
-        )
+        if corpus_embeddings and isinstance(corpus_embeddings, dict):
+            vectorizer = corpus_embeddings.get("vectorizer")
+            doc_matrix = corpus_embeddings.get("doc_matrix")
+            if vectorizer is None or doc_matrix is None:
+                from sklearn.feature_extraction.text import TfidfVectorizer  # type: ignore
 
-    query_emb = model.encode([query], convert_to_tensor=True)[0]
+                vectorizer = TfidfVectorizer(stop_words="english", max_features=20000)
+                doc_matrix = vectorizer.fit_transform(texts)
+        else:
+            from sklearn.feature_extraction.text import TfidfVectorizer  # type: ignore
 
-    # semantic_search returns a list-of-lists of hits
-    hits = util.semantic_search(query_emb, corpus_embeddings, top_k=top_k)
-    results: List[Dict[str, Any]] = []
-    if not hits or not hits[0]:
+            vectorizer = TfidfVectorizer(stop_words="english", max_features=20000)
+            doc_matrix = vectorizer.fit_transform(texts)
+
+        from sklearn.metrics.pairwise import cosine_similarity  # type: ignore
+
+        q_vec = vectorizer.transform([query])
+        sims = cosine_similarity(q_vec, doc_matrix).ravel()
+        order = sims.argsort()[::-1][: max(1, top_k)]
+        for idx in order:
+            chunk_meta = corpus[int(idx)]
+            results.append(
+                {
+                    "text": chunk_meta["text"],
+                    "source": chunk_meta.get("source"),
+                    "chunk_id": chunk_meta.get("chunk_id"),
+                    "score": float(sims[int(idx)]),
+                }
+            )
         return results
-
-    for hit in hits[0]:
-        idx = int(hit["corpus_id"])
-        score = float(hit.get("score", 0.0))
-        chunk_meta = corpus[idx]
-        results.append(
-            {
-                "text": chunk_meta["text"],
-                "source": chunk_meta.get("source"),
-                "chunk_id": chunk_meta.get("chunk_id"),
-                "score": score,
-            }
-        )
-
-    return results
 
 
 # -------------------------
 # Quick demo / usage example
 # -------------------------
 if __name__ == "__main__":
-    # small demo documents
-    docs = {
-        "IT.txt": "The IT sector saw cloud spending increase this quarter. TCS and INFY reported higher margins.",
-        "RealEstate.txt": "Residential demand rose in metro cities; interest rates impact mortgage demand.",
-    }
-    corpus_chunks = build_corpus_chunks(docs, max_words=60, overlap=12)
-    corpus_chunks, embeddings = embed_corpus_chunks(
-        corpus_chunks, cache_path="rag_cache.joblib"
-    )
-    q = "What is the outlook for cloud spending and its effect on IT earnings?"
-    top = retrieve_context(q, corpus_chunks, corpus_embeddings=embeddings, top_k=4)
-    print("Top results:")
-    for r in top:
+    # Safe demo runner: only executes if sentence-transformers stack is available.
+    if not _SENTENCE_TRANSFORMERS_AVAILABLE:
         print(
-            f"- ({r['score']:.3f}) [{r['source']}#{r['chunk_id']}] {r['text'][:120]}..."
+            "sentence-transformers not available; skipping demo. "
+            "Install with: pip install sentence-transformers transformers --upgrade"
         )
+    else:
+        docs = {
+            "IT.txt": "The IT sector saw cloud spending increase this quarter. TCS and INFY reported higher margins.",
+            "RealEstate.txt": "Residential demand rose in metro cities; interest rates impact mortgage demand.",
+        }
+        corpus_chunks = build_corpus_chunks(docs, max_words=60, overlap=12)
+        corpus_chunks, embeddings = embed_corpus_chunks(
+            corpus_chunks, cache_path="rag_cache.joblib"
+        )
+        q = "What is the outlook for cloud spending and its effect on IT earnings?"
+        top = retrieve_context(q, corpus_chunks, corpus_embeddings=embeddings, top_k=4)
+        print("Top results:")
+        for r in top:
+            print(
+                f"- ({r['score']:.3f}) [{r['source']}#{r['chunk_id']}] {r['text'][:120]}..."
+            )
