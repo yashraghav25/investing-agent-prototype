@@ -3,11 +3,14 @@ import { useAuthContext } from "../components/AuthProvider";
 import { useNavigate } from "react-router-dom";
 import { sendRequest } from "../utils/api";
 import { motion } from "framer-motion";
+import MarkdownRenderer from "../components/MarkdownRenderer";
+import SectorAnalysis from "../components/SectorAnalysis";
 
 type Message = {
   role: "user" | "agent";
   text: string;
   timestamp?: Date;
+  analysis?: any; // For storing the full analysis data
 };
 
 function Page() {
@@ -78,10 +81,12 @@ function Page() {
     // If user object has session_id, use it
     if (user && (user as any).session_id) {
       setSessionId((user as any).session_id);
-    } else if (user) {
-      // Try to fetch profile to get session_ids for robustness (optional)
+    } else if (user && !sessionId) {
+      // Generate a new session ID if user is logged in but no session ID exists
+      const newSessionId = crypto.randomUUID();
+      setSessionId(newSessionId);
     }
-  }, [user]);
+  }, [user, sessionId]);
 
   const scrollToBottom = () => {
     if (chatContainerRef.current) {
@@ -120,6 +125,9 @@ function Page() {
 
     try {
       let agentMsg = "";
+      let analysisData = null;
+      console.log(`Sending request with sessionId: ${sessionId}, mode: ${mode}, text: "${input}"`);
+
       if (mode === "news") {
         const summary = await sendRequest(
           "news",
@@ -128,19 +136,27 @@ function Page() {
         );
         agentMsg = summary;
       } else {
-        // query mode: original or call followUpChatReq if needed
-        const resp = await sendRequest(
+        // query mode: get full response structure
+        const response = await sendRequest(
           "query",
-          { input: input },
+          { text: input },
           sessionId || undefined
         );
-        // Standardize: accept answer if present, else fallback
-        agentMsg = resp?.answer || resp?.response || resp;
+
+        if (response && response.success) {
+          agentMsg = response.summary || "";
+          analysisData = response.analysis;
+        } else {
+          agentMsg = response || "No response received";
+        }
       }
+
+      console.log(`Received response: "${agentMsg?.substring(0, 100)}..."`);
       const agentMessage: Message = {
         role: "agent",
         text: agentMsg,
         timestamp: new Date(),
+        analysis: analysisData,
       };
       setMessages((prev) => [...prev, agentMessage]);
     } catch (err: any) {
@@ -165,6 +181,15 @@ function Page() {
   const handleSignOut = async () => {
     await logout();
     navigate("/landing");
+  };
+
+  const handleNewChat = () => {
+    // Generate a new session ID
+    const newSessionId = crypto.randomUUID();
+    setSessionId(newSessionId);
+    setMessages([]);
+    setShowWelcome(true);
+    setInput("");
   };
 
   if (authLoading) {
@@ -240,6 +265,26 @@ function Page() {
         </div>
 
         <div className="flex items-center gap-4">
+          <button
+            onClick={handleNewChat}
+            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium transition-colors flex items-center gap-2"
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              fill="none"
+              viewBox="0 0 24 24"
+              strokeWidth={1.5}
+              stroke="currentColor"
+              className="w-4 h-4"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M12 4.5v15m7.5-7.5h-15"
+              />
+            </svg>
+            New Chat
+          </button>
           <select
             value={mode}
             onChange={(e) => setMode(e.target.value as "news" | "query")}
@@ -305,9 +350,31 @@ function Page() {
             </h2>
           </div>
           <div className="flex-1 overflow-y-auto p-4">
-            <button className="w-full text-left px-4 py-3 rounded-lg hover:bg-gray-50 transition-colors text-gray-700">
-              Current Chat
-            </button>
+            <div className="space-y-2">
+              <button
+                onClick={handleNewChat}
+                className="w-full text-left px-4 py-3 rounded-lg hover:bg-gray-50 transition-colors text-gray-700 border-2 border-dashed border-gray-300 hover:border-gray-400 flex items-center gap-2"
+              >
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  strokeWidth={1.5}
+                  stroke="currentColor"
+                  className="w-4 h-4"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M12 4.5v15m7.5-7.5h-15"
+                  />
+                </svg>
+                New Chat
+              </button>
+              <div className="px-4 py-2 text-sm text-gray-500 bg-gray-50 rounded-lg">
+                Current Session: {sessionId ? sessionId.slice(0, 8) + '...' : 'None'}
+              </div>
+            </div>
           </div>
         </aside>
 
@@ -468,10 +535,24 @@ function Page() {
                               : "bg-gray-100 text-gray-900 rounded-bl-md"
                           }`}
                         >
-                          <div className="whitespace-pre-wrap leading-relaxed text-sm">
-                            {msg.text}
-                          </div>
+                          {msg.role === "user" ? (
+                            <div className="whitespace-pre-wrap leading-relaxed text-sm">
+                              {msg.text}
+                            </div>
+                          ) : (
+                            <MarkdownRenderer content={msg.text} />
+                          )}
                         </div>
+
+                        {/* Sector Analysis for agent messages with analysis data */}
+                        {msg.role === "agent" && msg.analysis && (
+                          <div className="mt-4 max-w-4xl">
+                            <SectorAnalysis
+                              analysis={msg.analysis}
+                              summary={msg.text}
+                            />
+                          </div>
+                        )}
 
                         {/* Timestamp */}
                         {msg.timestamp && (

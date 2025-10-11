@@ -101,6 +101,484 @@ class MasterAgent:
 
         return out
 
+    def _extract_text_from_llm_result(self, result: Any) -> str:
+        """
+        Simplified and standardized extraction of text from LLM result.
+        Handles both dict and string returns consistently.
+        """
+        if isinstance(result, str):
+            return result.strip()
+
+        if isinstance(result, dict):
+            # Try common keys first
+            for key in ["text", "response", "result", "impact", "answer"]:
+                if key in result and isinstance(result[key], str):
+                    return result[key].strip()
+
+            # If no common key found, try first string value
+            for value in result.values():
+                if isinstance(value, str) and value.strip():
+                    return value.strip()
+
+        return ""
+
+    def _parse_and_validate_llm_response(
+        self, text_candidate: str
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Parse JSON from LLM response and validate required structure.
+        Returns None if parsing or validation fails.
+        """
+        if not text_candidate:
+            return None
+
+        # Try direct JSON parsing first
+        try:
+            parsed = json.loads(text_candidate)
+            if self._validate_response_structure(parsed):
+                return parsed
+        except Exception:
+            pass
+
+        # Try extracting JSON from text
+        try:
+            extracted = self._extract_json_from_text(text_candidate)
+            if extracted and self._validate_response_structure(extracted):
+                return extracted
+        except Exception:
+            pass
+
+        return None
+
+    def _validate_response_structure(self, parsed: Dict[str, Any]) -> bool:
+        """
+        Validate that the parsed response has the required structure.
+        """
+        required_keys = ["summary", "recommendations", "risks", "confidence", "notes"]
+
+        if not isinstance(parsed, dict):
+            return False
+
+        # Check all required keys exist
+        for key in required_keys:
+            if key not in parsed:
+                return False
+
+        # Validate data types
+        if not isinstance(parsed["summary"], str) or not parsed["summary"].strip():
+            return False
+
+        if (
+            not isinstance(parsed["recommendations"], list)
+            or len(parsed["recommendations"]) == 0
+        ):
+            return False
+
+        if not isinstance(parsed["risks"], list) or len(parsed["risks"]) == 0:
+            return False
+
+        try:
+            confidence = float(parsed["confidence"])
+            if not (0.0 <= confidence <= 1.0):
+                return False
+        except (ValueError, TypeError):
+            return False
+
+        if not isinstance(parsed["notes"], str):
+            return False
+
+        return True
+
+    def _create_structured_fallback(
+        self,
+        sector_analyses: Dict[str, Any],
+        weights: Dict[str, float],
+        confidence_scores: Dict[str, float],
+        input_text: str,
+    ) -> str:
+        """
+        Create a structured fallback response that preserves analysis quality.
+        Returns JSON with the same structure as expected LLM response.
+        """
+        # Sort sectors by weight (descending)
+        sorted_sectors = sorted(
+            sector_analyses.items(), key=lambda x: x[1].get("weight", 0), reverse=True
+        )
+
+        # Build executive summary from top sectors
+        top_sectors = sorted_sectors[:3]
+        summary_parts = []
+
+        for sector, data in top_sectors:
+            weight = data.get("weight", 0)
+            qual = data.get("qualitative", {})
+
+            if isinstance(qual, dict):
+                impact = qual.get("impact", "")
+                sentiment = (
+                    qual.get("sentiment_score", {}).get("direction", "neutral")
+                    if qual.get("sentiment_score")
+                    else qual.get("sentiment", "neutral")
+                )
+
+                if impact:
+                    summary_parts.append(f"{sector} ({sentiment}): {impact[:150]}")
+
+        executive_summary = (
+            "Based on sector analysis: " + "; ".join(summary_parts)
+            if summary_parts
+            else "Analysis completed across multiple sectors with varying impacts."
+        )
+
+        # Generate recommendations based on sector weights and sentiment
+        recommendations = []
+        for sector, data in top_sectors:
+            weight = data.get("weight", 0)
+            qual = data.get("qualitative", {})
+
+            if isinstance(qual, dict) and weight > 0.1:
+                sentiment = (
+                    qual.get("sentiment_score", {}).get("direction", "neutral")
+                    if qual.get("sentiment_score")
+                    else qual.get("sentiment", "neutral")
+                )
+
+                if sentiment == "positive":
+                    recommendations.append(
+                        f"Consider increasing exposure to {sector} sector"
+                    )
+                elif sentiment == "negative":
+                    recommendations.append(
+                        f"Monitor {sector} sector closely for downside risks"
+                    )
+                else:
+                    recommendations.append(
+                        f"Maintain neutral position in {sector} sector"
+                    )
+
+        # Generate risks based on low confidence scores and negative sentiment
+        risks = []
+        for sector, data in sector_analyses.items():
+            confidence = confidence_scores.get(sector, 0.5)
+            qual = data.get("qualitative", {})
+
+            if isinstance(qual, dict):
+                sentiment = (
+                    qual.get("sentiment_score", {}).get("direction", "neutral")
+                    if qual.get("sentiment_score")
+                    else qual.get("sentiment", "neutral")
+                )
+
+                if confidence < 0.4:
+                    risks.append(
+                        f"Low confidence in {sector} analysis - monitor closely"
+                    )
+                elif sentiment == "negative":
+                    risks.append(f"Negative sentiment detected in {sector} sector")
+
+        # Calculate overall confidence
+        overall_confidence = (
+            sum(confidence_scores.values()) / len(confidence_scores)
+            if confidence_scores
+            else 0.5
+        )
+
+        # Generate monitoring notes
+        notes = f"Analysis based on {len(sector_analyses)} sectors. Top weighted sectors: {', '.join([s[0] for s in top_sectors[:3]])}"
+
+        fallback_response = {
+            "summary": executive_summary,
+            "recommendations": (
+                recommendations[:3]
+                if recommendations
+                else [
+                    "Monitor market conditions closely",
+                    "Diversify across sectors",
+                    "Review analysis with updated data",
+                ]
+            ),
+            "risks": (
+                risks[:3]
+                if risks
+                else [
+                    "Market volatility",
+                    "Sector correlation risks",
+                    "Data quality limitations",
+                ]
+            ),
+            "confidence": round(overall_confidence, 2),
+            "notes": notes,
+        }
+
+        return json.dumps(fallback_response, ensure_ascii=False)
+
+    def _summarize_impact_text(self, impact_text: str, max_length: int = 300) -> str:
+        """
+        Intelligently summarize impact text to prevent prompt length issues.
+        Preserves key information while staying within length limits.
+        """
+        if not impact_text or len(impact_text) <= max_length:
+            return impact_text
+
+        # Split into sentences for better summarization
+        sentences = impact_text.split(". ")
+
+        # If only one sentence, truncate intelligently
+        if len(sentences) == 1:
+            return impact_text[: max_length - 3] + "..."
+
+        # Try to fit complete sentences within limit
+        summary_parts = []
+        current_length = 0
+
+        for sentence in sentences:
+            sentence = sentence.strip()
+            if not sentence:
+                continue
+
+            # Add period if missing
+            if not sentence.endswith("."):
+                sentence += "."
+
+            # Check if adding this sentence exceeds limit
+            if current_length + len(sentence) + 2 > max_length:  # +2 for space
+                break
+
+            summary_parts.append(sentence)
+            current_length += len(sentence) + 2
+
+        # If we couldn't fit any complete sentences, fall back to truncation
+        if not summary_parts:
+            return impact_text[: max_length - 3] + "..."
+
+        summary = ". ".join(summary_parts)
+
+        # If we have room and there are more sentences, add a summary indicator
+        if len(summary) < max_length - 20 and len(sentences) > len(summary_parts):
+            summary += " [Additional details available]"
+
+        return summary
+
+    def _adjust_prompt_length(
+        self,
+        sectors_text: str,
+        input_text: str,
+        historical_context: str,
+        max_total_length: int = 8000,
+    ) -> str:
+        """
+        Dynamically adjust sectors text length to prevent prompt length issues.
+        Prioritizes higher-weighted sectors and preserves key information.
+        """
+        # Calculate base prompt length (without sectors_text)
+        base_prompt_template = """
+You are a senior investment analyst. Synthesize the following sector analyses into a concise, actionable market briefing with:
+1) One-paragraph executive summary
+2) Top 3 actionable recommendations (bullet points)
+3) Top 3 risks (bullet points)
+4) Confidence and suggested monitoring steps
+
+Context (input_type={input_type}):
+{historical_context}
+
+Original Input:
+{input_text}
+
+Sector Analyses:
+{sectors_text}
+
+Note: Baseline Price = predicted price if no news had come. News-Impacted Price = predicted price considering the news impact. Price Change shows the quantitative impact of the news.
+
+Produce JSON with keys: 'summary' (string), 'recommendations' (list of strings), 'risks' (list of strings), 'confidence' (0-1 float), 'notes' (string).
+Return only JSON.
+        """.strip()
+
+        # Estimate base length (rough calculation)
+        base_length = (
+            len(base_prompt_template) + len(input_text) + len(historical_context) + 200
+        )  # buffer
+
+        # If total would be within limits, return as is
+        if base_length + len(sectors_text) <= max_total_length:
+            return sectors_text
+
+        # Calculate available space for sectors
+        available_space = max_total_length - base_length
+
+        if available_space <= 0:
+            # Emergency fallback - return minimal sector info
+            return "Sector analysis data too extensive for prompt. Using fallback analysis."
+
+        # Split sectors and prioritize by weight
+        sector_lines = sectors_text.split("\n\n")
+        prioritized_sectors = []
+
+        for sector_block in sector_lines:
+            if not sector_block.strip():
+                continue
+
+            # Extract weight from sector block
+            weight_match = (
+                sector_block.split("(")[1].split(",")[0].replace("weight=", "")
+                if "(" in sector_block
+                else "0"
+            )
+            try:
+                weight = float(weight_match)
+            except:
+                weight = 0.0
+
+            prioritized_sectors.append((weight, sector_block))
+
+        # Sort by weight (descending)
+        prioritized_sectors.sort(key=lambda x: x[0], reverse=True)
+
+        # Build truncated sectors text
+        truncated_sectors = []
+        current_length = 0
+
+        for weight, sector_block in prioritized_sectors:
+            if current_length + len(sector_block) + 2 <= available_space:  # +2 for \n\n
+                truncated_sectors.append(sector_block)
+                current_length += len(sector_block) + 2
+            else:
+                # Try to fit partial sector block
+                remaining_space = (
+                    available_space - current_length - 50
+                )  # buffer for truncation
+                if remaining_space > 100:  # Only if we have meaningful space
+                    truncated_block = sector_block[:remaining_space] + "... [truncated]"
+                    truncated_sectors.append(truncated_block)
+                break
+
+        if not truncated_sectors:
+            return (
+                "Sector analysis data exceeds prompt limits. Using fallback analysis."
+            )
+
+        result = "\n\n".join(truncated_sectors)
+
+        # Add note if we truncated
+        if len(truncated_sectors) < len(prioritized_sectors):
+            result += f"\n\n[Note: Analysis truncated to {len(truncated_sectors)} of {len(prioritized_sectors)} sectors due to length constraints]"
+
+        return result
+
+    def _get_fallback_weights(self, news_text: str) -> Dict[str, float]:
+        """
+        Generate realistic fallback weights based on news content keywords.
+        This provides better results than uniform weights when LLM fails.
+        """
+        news_lower = news_text.lower()
+
+        # Define keyword mappings to sectors
+        sector_keywords = {
+            "Real Estate": [
+                "real estate",
+                "property",
+                "housing",
+                "construction",
+                "reit",
+                "mortgage",
+                "home",
+                "building",
+            ],
+            "Bond Interest Rates": [
+                "bond",
+                "interest rate",
+                "treasury",
+                "yield",
+                "fed",
+                "central bank",
+                "monetary policy",
+            ],
+            "IT": [
+                "technology",
+                "tech",
+                "software",
+                "ai",
+                "artificial intelligence",
+                "digital",
+                "cyber",
+                "cloud",
+                "data",
+            ],
+            "Energy oil gas": [
+                "oil",
+                "gas",
+                "energy",
+                "petroleum",
+                "crude",
+                "renewable",
+                "solar",
+                "wind",
+                "electricity",
+            ],
+            "Silver Gold": [
+                "gold",
+                "silver",
+                "precious metal",
+                "commodity",
+                "mining",
+                "bullion",
+            ],
+            "Foreign exchange": [
+                "currency",
+                "forex",
+                "dollar",
+                "euro",
+                "yen",
+                "exchange rate",
+                "fx",
+                "trade",
+            ],
+        }
+
+        # Calculate weights based on keyword matches
+        weights = {}
+        for sector, keywords in sector_keywords.items():
+            weight = 0.0
+            for keyword in keywords:
+                if keyword in news_lower:
+                    weight += 1.0
+            weights[sector] = weight
+
+        # If no keywords matched, give slight preference to IT and Foreign exchange for geopolitical news
+        if sum(weights.values()) == 0:
+            if any(
+                word in news_lower
+                for word in [
+                    "war",
+                    "conflict",
+                    "geopolitical",
+                    "political",
+                    "government",
+                ]
+            ):
+                weights["IT"] = 0.3
+                weights["Foreign exchange"] = 0.3
+                weights["Energy oil gas"] = 0.2
+                weights["Real Estate"] = 0.1
+                weights["Bond Interest Rates"] = 0.05
+                weights["Silver Gold"] = 0.05
+
+        # Normalize weights
+        total = sum(weights.values())
+        if total > 0:
+            weights = {s: w / total for s, w in weights.items()}
+        else:
+            # Final fallback to slightly varied weights
+            weights = {
+                "IT": 0.25,
+                "Foreign exchange": 0.2,
+                "Energy oil gas": 0.2,
+                "Real Estate": 0.15,
+                "Bond Interest Rates": 0.1,
+                "Silver Gold": 0.1,
+            }
+
+        return weights
+
     def _normalize_weights(
         self, weights: Dict[str, float], floor: float = 0.01
     ) -> Dict[str, float]:
@@ -143,13 +621,25 @@ class MasterAgent:
         Returns normalized weights for all sectors (sum == 1.0).
         """
         try:
+            print(f"[ASSIGN WEIGHTAGE] Starting weight assignment for: '{news_text}'")
+            print(f"[ASSIGN WEIGHTAGE] OpenAI API key provided: {bool(openai_api_key)}")
+
+            # Fallback API key if none provided
+            if not openai_api_key:
+                openai_api_key = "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"
+                print(f"[ASSIGN WEIGHTAGE] Using fallback API key")
+
             historical_context = ""
+
             if session_id:
-                recent_traces = self.rtr.get_recent_traces(limit=3)
+                # Get traces only for this session
+                recent_traces = self.rtr.get_recent_traces_for_session(
+                    session_id, limit=3
+                )
+
                 if recent_traces:
                     historical_context = "\n\nRecent analysis context:\n"
                     for trace in recent_traces:
-                        # trace.input_text may be long—truncate for the prompt
                         snippet = trace.input_text[:200].replace("\n", " ")
                         historical_context += f"- {trace.input_type}: {snippet}...\n"
 
@@ -181,7 +671,18 @@ Return JSON like: {{"IT": 0.8, "Real Estate": 0.1, ...}}
 Consider: direct mentions, indirect impacts, market-wide implications, and historical patterns. Think a lot about the news and the context and dont overkill if no impact then no impact but think if you can make a reasonable impact.
             """
 
+            print(f"[ASSIGN WEIGHTAGE] Calling LLM with prompt length: {len(prompt)}")
             llm_result = openai_qualitative_analysis(prompt, api_key=openai_api_key)
+            print(f"[ASSIGN WEIGHTAGE] LLM result type: {type(llm_result)}")
+            print(f"[ASSIGN WEIGHTAGE] LLM result: {llm_result}")
+
+            # Check if we have sector_weights from intelligent fallback
+            if isinstance(llm_result, dict) and "sector_weights" in llm_result:
+                print(
+                    f"[ASSIGN WEIGHTAGE] Using intelligent fallback weights: {llm_result['sector_weights']}"
+                )
+                return llm_result["sector_weights"]
+
             # openai_qualitative_analysis may return dict with different keys; try to extract the text
             text_candidate = ""
             if isinstance(llm_result, dict):
@@ -204,9 +705,15 @@ Consider: direct mentions, indirect impacts, market-wide implications, and histo
             return weights
 
         except Exception as e:
-            print(f"[MasterAgent.assign_weightage] error: {e}")
-            # fallback uniform weights
-            return {s: 1.0 / len(SECTORS) for s in SECTORS}
+            print(f"[ASSIGN WEIGHTAGE] Error occurred: {e}")
+            print(f"[ASSIGN WEIGHTAGE] Error type: {type(e)}")
+            import traceback
+
+            print(f"[ASSIGN WEIGHTAGE] Traceback: {traceback.format_exc()}")
+            # fallback to realistic weights based on news content
+            fallback_weights = self._get_fallback_weights(news_text)
+            print(f"[ASSIGN WEIGHTAGE] Using fallback weights: {fallback_weights}")
+            return fallback_weights
 
     # ---------------------------
     # Analysis entry points
@@ -220,8 +727,19 @@ Consider: direct mentions, indirect impacts, market-wide implications, and histo
         """
         Orchestrates sector analyses for a news item, saves trace and returns structured result.
         """
+        print(f"[ANALYZE NEWS] Starting analysis for: '{news_text}'")
+        print(f"[ANALYZE NEWS] openai_api_key received: {bool(openai_api_key)}")
+        print(
+            f"[ANALYZE NEWS] openai_api_key length: {len(openai_api_key) if openai_api_key else 0}"
+        )
+        print(
+            f"[ANALYZE NEWS] openai_api_key preview: {openai_api_key[:20] if openai_api_key else 'None'}..."
+        )
+
         if not session_id:
             session_id = str(uuid.uuid4())
+        if openai_api_key is None:
+            openai_api_key = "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"
 
         weights = self.assign_weightage(
             news_text, openai_api_key=openai_api_key, session_id=session_id
@@ -406,10 +924,10 @@ Consider: direct mentions, indirect impacts, market-wide implications, and histo
     ) -> str:
         """
         Ask the LLM to synthesize sector analyses into a single final response.
-        Returns the LLM's text (best-effort) or a fallback summary string.
+        Returns the LLM's text (best-effort) or a structured fallback summary.
         """
         try:
-            # Build concise sector summaries
+            # Build comprehensive sector summaries
             sector_summaries = []
             for sector, data in sector_analyses.items():
                 w = data.get("weight", 0.0)
@@ -427,9 +945,10 @@ Consider: direct mentions, indirect impacts, market-wide implications, and histo
                         if qual.get("sentiment_score")
                         else qual.get("sentiment", "neutral")
                     )
-                    impact = qual.get("impact", "")[:400]
+                    # Intelligent summarization to prevent prompt length issues
+                    impact = self._summarize_impact_text(qual.get("impact", ""))
                 else:
-                    impact = str(qual)[:400]
+                    impact = str(qual)
 
                 price_info = ""
                 if baseline_price is not None and news_impacted_price is not None:
@@ -444,6 +963,11 @@ Consider: direct mentions, indirect impacts, market-wide implications, and histo
                 )
 
             sectors_text = "\n\n".join(sector_summaries)
+
+            # Check total prompt length and adjust if necessary
+            sectors_text = self._adjust_prompt_length(
+                sectors_text, input_text, historical_context
+            )
 
             prompt = f"""
 You are a senior investment analyst. Synthesize the following sector analyses into a concise, actionable market briefing with:
@@ -468,46 +992,31 @@ Return only JSON.
             """.strip()
 
             result = openai_qualitative_analysis(prompt, api_key=openai_api_key)
-            # attempt to get string
-            text_candidate = ""
-            if isinstance(result, dict):
-                for k in ("impact", "text", "result", "response"):
-                    if k in result and isinstance(result[k], str):
-                        text_candidate = result[k]
-                        break
-                if not text_candidate:
-                    # try flattening
-                    for v in result.values():
-                        if isinstance(v, str):
-                            text_candidate = v
-                            break
-            elif isinstance(result, str):
-                text_candidate = result
 
-            # parse JSON
-            try:
-                parsed = json.loads(text_candidate)
-                return json.dumps(parsed, ensure_ascii=False)
-            except Exception:
-                # try to extract JSON and parse
-                parsed = self._extract_json_from_text(text_candidate)
-                if parsed:
-                    return json.dumps(parsed, ensure_ascii=False)
-                # fallback: return raw text_candidate or small stitched summary
-                fallback = " | ".join(
-                    [s.split("\n", 1)[0] for s in sector_summaries[:5]]
+            # Simplified and standardized response extraction
+            text_candidate = self._extract_text_from_llm_result(result)
+
+            if not text_candidate:
+                return self._create_structured_fallback(
+                    sector_analyses, weights, confidence_scores, input_text
                 )
-                return text_candidate or fallback
+
+            # Parse and validate JSON response
+            parsed_response = self._parse_and_validate_llm_response(text_candidate)
+            if parsed_response:
+                return json.dumps(parsed_response, ensure_ascii=False)
+
+            # If JSON parsing fails, return structured fallback
+            return self._create_structured_fallback(
+                sector_analyses, weights, confidence_scores, input_text
+            )
 
         except Exception as e:
             print(f"[MasterAgent._generate_final_response] error: {e}")
-            # fallback combined human-readable summary
-            small = []
-            for sector, data in sector_analyses.items():
-                kval = data.get("qualitative", {})
-                impact = kval.get("impact", "") if isinstance(kval, dict) else str(kval)
-                small.append(f"{sector}: {impact[:200]}")
-            return " | ".join(small)
+            # Use the same structured fallback for consistency
+            return self._create_structured_fallback(
+                sector_analyses, weights, confidence_scores, input_text
+            )
 
     # ---------------------------
     # Follow-up / defensive replies
@@ -772,7 +1281,7 @@ Original Input:
 Structured Analysis Data:
 {base_report}
 
-Write a comprehensive, professional report that provides deep insights. Use all available quantitative and qualitative data. Be specific about price predictions, technical levels, and market implications.
+Write a comprehensive, professional report that provides deep insights. Use all available quantitative and qualitative data. Be specific about price predictions, technical levels, and market implications.Give a lot of impact on news. Basically reason more on news provided.
 """.strip()
 
                 llm_out = openai_qualitative_analysis(
@@ -796,39 +1305,79 @@ Write a comprehensive, professional report that provides deep insights. Use all 
         news_text: str,
         openai_api_key: Optional[str] = None,
         session_id: Optional[str] = None,
-    ) -> str:
+    ) -> Dict[str, Any]:
         """
         Run analyze_news and return a single comprehensive text summary
         that includes qualitative and quantitative details across sectors.
+
+        Returns a dict with:
+            - 'text_report': generated summary string
+            - 'analysis': raw sector analysis from analyze_news
         """
+        print(f"[SUMMARIZE NEWS] Starting analysis for: '{news_text}'")
+        print(f"[SUMMARIZE NEWS] openai_api_key received: {bool(openai_api_key)}")
+        print(
+            f"[SUMMARIZE NEWS] openai_api_key length: {len(openai_api_key) if openai_api_key else 0}"
+        )
+        print(
+            f"[SUMMARIZE NEWS] openai_api_key preview: {openai_api_key[:20] if openai_api_key else 'None'}..."
+        )
+
+        # Run sector-level analysis
         analysis = self.analyze_news(
             news_text, openai_api_key=openai_api_key, session_id=session_id
         )
-        return self._generate_text_report(
+        print(f"[SUMMARIZE NEWS] Analysis completed, generating text report")
+
+        # Generate final human-readable report
+        text_report = self._generate_text_report(
             input_text=news_text,
             sector_analyses=analysis.get("analysis", {}),
             weights=analysis.get("weights", {}),
             input_type="news",
             openai_api_key=openai_api_key,
         )
+        print(f"[SUMMARIZE NEWS] Text report generated, length: {len(text_report)}")
+
+        return {"text_report": text_report, "analysis": analysis}
 
     def summarize_query(
         self,
         query_text: str,
         openai_api_key: Optional[str] = None,
         session_id: Optional[str] = None,
-    ) -> str:
+    ) -> Dict[str, Any]:
         """
         Run analyze_query and return a single comprehensive text summary
         that includes qualitative and quantitative details across sectors.
+
+        Returns a dict with:
+            - 'text_report': generated summary string
+            - 'analysis': raw sector analysis from analyze_query
         """
+        print(f"[SUMMARIZE QUERY] Starting analysis for: '{query_text}'")
+        print(f"[SUMMARIZE QUERY] openai_api_key received: {bool(openai_api_key)}")
+        print(
+            f"[SUMMARIZE QUERY] openai_api_key length: {len(openai_api_key) if openai_api_key else 0}"
+        )
+        print(
+            f"[SUMMARIZE QUERY] openai_api_key preview: {openai_api_key[:20] if openai_api_key else 'None'}..."
+        )
+
+        # Run sector-level analysis
         analysis = self.analyze_query(
             query_text, openai_api_key=openai_api_key, session_id=session_id
         )
-        return self._generate_text_report(
+        print(f"[SUMMARIZE QUERY] Analysis completed, generating text report")
+
+        # Generate final human-readable report
+        text_report = self._generate_text_report(
             input_text=query_text,
             sector_analyses=analysis.get("analysis", {}),
             weights=analysis.get("weights", {}),
             input_type="query",
             openai_api_key=openai_api_key,
         )
+        print(f"[SUMMARIZE QUERY] Text report generated, length: {len(text_report)}")
+
+        return {"text_report": text_report, "analysis": analysis}

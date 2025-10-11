@@ -81,6 +81,10 @@ class ReasoningTraceRepository:
             )
             conn.commit()
 
+    def get_recent_traces_for_session(self, session_id, limit=3):
+        """Get recent traces for a specific session."""
+        return self.get_session_traces(session_id)[:limit]
+
     # -------------------------
     # Storage
     # -------------------------
