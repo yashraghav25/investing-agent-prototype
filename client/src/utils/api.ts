@@ -22,7 +22,7 @@ export async function sendRequest(
   payload: Record<string, any>,
   session_id?: string
 ): Promise<any> {
-  let url = mode === "news" ? "/api/news/summarize" : "/api/query";
+  let url = mode === "news" ? "/api/news/summarize" : "/api/query/summarize";
   let headers: Record<string, string> = {};
   const currentUser = auth.currentUser;
   if (currentUser) {
@@ -32,12 +32,23 @@ export async function sendRequest(
   if (session_id) {
     payload.session_id = session_id;
   }
+
+  console.log(`API Request: ${url}`, {payload});
+
   try {
     const response = await api.post(url, payload, { headers });
-    // For news, return summary; for query, return as-is
-    if (mode === "news" && response.data.summary) return response.data.summary;
+    console.log(`API Response:`, response.data);
+
+    // For query mode, return the full response structure
+    if (mode === "query" && response.data.success) {
+      return response.data;
+    }
+
+    // For news mode or fallback, return summary
+    if (response.data.summary) return response.data.summary;
     return response.data;
   } catch (error: any) {
+    console.error(`API Error:`, error);
     throw error.response?.data?.message || error.message || "Unknown error";
   }
 }
