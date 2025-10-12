@@ -8,6 +8,26 @@ interface MarkdownRendererProps {
 }
 
 const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, className = "" }) => {
+  // sanitize content: convert escaped newlines, strip emojis, fix numbered-list spacing
+  const sanitize = (raw: string) => {
+    if (!raw) return "";
+    // convert escaped newlines to real newlines
+    let s = raw.replace(/\\n/g, '\n');
+  // remove surrogate-pair emojis and some common symbols (safe approach)
+  s = s.replace(/([\uD800-\uDBFF][\uDC00-\uDFFF])/g, '');
+  // remove miscellaneous emoji-like symbols
+  s = s.replace(/[\u2600-\u26FF\u2700-\u27BF]/g, '');
+    // remove stray carriage returns
+    s = s.replace(/\r/g, '');
+    // Fix numbered list spacing: remove extra blank lines after numbered list items
+    // Replace pattern: "\n\n<number>." => "\n<number>." when it occurs inside ordered lists
+    s = s.replace(/\n\s*\n(\d+\.)/g, '\n$1');
+    // Trim trailing spaces
+    return s.trim();
+  };
+
+  const safeContent = sanitize(content ?? '');
+
   return (
     <div className={`markdown-content ${className}`}>
       <ReactMarkdown
@@ -136,7 +156,7 @@ const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, className 
           ),
         }}
       >
-        {content.replace(/\\n/g, '\n')}
+        {safeContent}
       </ReactMarkdown>
     </div>
   );
