@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import MarkdownRenderer from './MarkdownRenderer';
 
 interface SectorData {
   weight: number;
@@ -62,25 +63,11 @@ const SectorAnalysis: React.FC<SectorAnalysisProps> = ({ analysis, summary }) =>
           className="bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-xl p-6"
         >
           <div className="flex items-center gap-3 mb-3">
-            <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center">
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                fill="none"
-                viewBox="0 0 24 24"
-                strokeWidth={1.5}
-                stroke="currentColor"
-                className="w-5 h-5 text-white"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M3.75 13.5l10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75z"
-                />
-              </svg>
-            </div>
             <h3 className="text-lg font-semibold text-gray-900">Analysis Summary</h3>
           </div>
-          <p className="text-gray-700 leading-relaxed">{summary}</p>
+          <div className="prose max-w-none text-gray-800">
+            <MarkdownRenderer content={String(summary)} className="text-sm" />
+          </div>
         </motion.div>
       )}
 
@@ -191,9 +178,9 @@ const SectorAnalysis: React.FC<SectorAnalysisProps> = ({ analysis, summary }) =>
                               </svg>
                               Qualitative Analysis
                             </h5>
-                            <p className="text-gray-700 leading-relaxed bg-gray-50 p-4 rounded-lg">
-                              {sectorData.qualitative}
-                            </p>
+                            <div className="bg-gray-50 p-4 rounded-lg">
+                              <MarkdownRenderer content={String(sectorData.qualitative)} />
+                            </div>
                           </div>
                         )}
 
@@ -235,35 +222,68 @@ const SectorAnalysis: React.FC<SectorAnalysisProps> = ({ analysis, summary }) =>
       </div>
 
       {/* Final Response */}
-      {analysis.final_response && (
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: sectors.length * 0.1 + 0.2 }}
-          className="bg-gradient-to-r from-green-50 to-emerald-50 border border-green-200 rounded-xl p-6"
-        >
-          <div className="flex items-center gap-3 mb-3">
-            <div className="w-8 h-8 bg-green-600 rounded-lg flex items-center justify-center">
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                fill="none"
-                viewBox="0 0 24 24"
-                strokeWidth={1.5}
-                stroke="currentColor"
-                className="w-5 h-5 text-white"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                />
-              </svg>
-            </div>
-            <h3 className="text-lg font-semibold text-gray-900">Final Recommendation</h3>
-          </div>
-          <p className="text-gray-700 leading-relaxed">{analysis.final_response}</p>
-        </motion.div>
-      )}
+          {analysis.final_response && (
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: sectors.length * 0.1 + 0.2 }}
+              className="bg-gradient-to-r from-green-50 to-emerald-50 border border-green-200 rounded-xl p-6"
+            >
+              <div className="flex items-center gap-3 mb-3">
+                <h3 className="text-lg font-semibold text-gray-900">Final Recommendation</h3>
+              </div>
+              <div className="prose max-w-none text-gray-800">
+                {/* If final_response is a JSON-like object with keys, render fields nicely */}
+                {(() => {
+                  const fr = analysis.final_response;
+                  let parsed: any = null;
+                  if (typeof fr === 'string') {
+                    try {
+                      parsed = JSON.parse(fr);
+                    } catch (e) {
+                      parsed = null;
+                    }
+                  } else if (typeof fr === 'object') {
+                    parsed = fr;
+                  }
+
+                  if (parsed && (parsed.summary || parsed.recommendations || parsed.risks || parsed.notes || parsed.confidence !== undefined)) {
+                    // Build markdown
+                    const parts: string[] = [];
+                    if (parsed.summary && String(parsed.summary).trim().length > 0) {
+                      parts.push(`### Summary\n\n${String(parsed.summary).trim()}`);
+                    }
+
+                    const recs = Array.isArray(parsed.recommendations) ? parsed.recommendations.filter((r: any) => r && String(r).trim().length > 0) : [];
+                    if (recs.length > 0) {
+                      parts.push(`### Recommendations\n\n${recs.map((r: any) => `- ${String(r).trim()}`).join('\n')}`);
+                    }
+
+                    const risks = Array.isArray(parsed.risks) ? parsed.risks.filter((r: any) => r && String(r).trim().length > 0) : [];
+                    if (risks.length > 0) {
+                      parts.push(`### Risks\n\n${risks.map((r: any) => `- ${String(r).trim()}`).join('\n')}`);
+                    }
+
+                    if (parsed.confidence !== undefined && parsed.confidence !== null && !Number.isNaN(Number(parsed.confidence))) {
+                      const conf = Number(parsed.confidence);
+                      const pct = Math.round(conf * 100);
+                      parts.push(`**Confidence:** ${pct}%`);
+                    }
+
+                    if (parsed.notes && String(parsed.notes).trim().length > 0) {
+                      parts.push(`### Notes\n\n${String(parsed.notes).trim()}`);
+                    }
+
+                    const md = parts.join('\n\n');
+                    return <MarkdownRenderer content={md} className="text-sm" />;
+                  }
+
+                  // Fallback: render as text/markdown
+                  return <MarkdownRenderer content={String(analysis.final_response)} className="text-sm" />;
+                })()}
+              </div>
+            </motion.div>
+          )}
     </div>
   );
 };

@@ -1,6 +1,6 @@
 // News routes
 import express from "express";
-import { analyzeNews, summarizeNews } from "../controllers/newsController.js";
+import { analyzeNews, summarizeNews , followUpNews } from "../controllers/newsController.js";
 import firebaseAuth from "../middlewares/authMiddleware.js";
 const router = express.Router();
 
@@ -13,4 +13,5 @@ router.use((req, res, next) => {
 router.post("/", firebaseAuth, analyzeNews);
 console.log("News routes hit");
 router.post("/summarize", firebaseAuth, summarizeNews);
+router.post("/follow-up", firebaseAuth, followUpNews);
 export default router;
