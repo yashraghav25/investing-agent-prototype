@@ -247,35 +247,72 @@ const SectorAnalysis: React.FC<SectorAnalysisProps> = ({ analysis, summary }) =>
                     parsed = fr;
                   }
 
-                  if (parsed && (parsed.summary || parsed.recommendations || parsed.risks || parsed.notes || parsed.confidence !== undefined)) {
-                    // Build markdown
-                    const parts: string[] = [];
-                    if (parsed.summary && String(parsed.summary).trim().length > 0) {
-                      parts.push(`### Summary\n\n${String(parsed.summary).trim()}`);
+                  // Helper to find value by checking multiple possible key names (supports Gujarati/Hindi and English)
+                  const findKey = (obj: any, candidates: string[]) => {
+                    if (!obj || typeof obj !== 'object') return undefined;
+                    for (const c of candidates) {
+                      if (Object.prototype.hasOwnProperty.call(obj, c)) return obj[c];
                     }
-
-                    const recs = Array.isArray(parsed.recommendations) ? parsed.recommendations.filter((r: any) => r && String(r).trim().length > 0) : [];
-                    if (recs.length > 0) {
-                      parts.push(`### Recommendations\n\n${recs.map((r: any) => `- ${String(r).trim()}`).join('\n')}`);
+                    // case-insensitive match
+                    const lowerMap: Record<string, any> = {};
+                    for (const k of Object.keys(obj)) lowerMap[k.toLowerCase()] = obj[k];
+                    for (const c of candidates) {
+                      if (lowerMap[c.toLowerCase()] !== undefined) return lowerMap[c.toLowerCase()];
                     }
+                    return undefined;
+                  };
 
-                    const risks = Array.isArray(parsed.risks) ? parsed.risks.filter((r: any) => r && String(r).trim().length > 0) : [];
-                    if (risks.length > 0) {
-                      parts.push(`### Risks\n\n${risks.map((r: any) => `- ${String(r).trim()}`).join('\n')}`);
+                  // Candidate key lists for common fields (English, Gujarati, Hindi)
+                  const SUMMARY_KEYS = ['summary', 'સારાંશ', 'सारांश', 'સારાંશ'];
+                  const RECOMMEND_KEYS = ['recommendations', 'ભલામણો', 'सिफारिशें', 'ભલામણ', 'સુઝાવ'];
+                  const RISKS_KEYS = ['risks', 'જોખમો', 'जोखिम', 'जोखिमો'];
+                  const NOTES_KEYS = ['notes', 'નોંધો', 'टिप्पणियाँ', 'નોંધ'];
+                  const CONF_KEYS = ['confidence', 'વિશ્વાસ', 'विश्वास'];
+
+                  if (parsed) {
+                    const summaryVal = findKey(parsed, SUMMARY_KEYS);
+                    const recsVal = findKey(parsed, RECOMMEND_KEYS);
+                    const risksVal = findKey(parsed, RISKS_KEYS);
+                    const notesVal = findKey(parsed, NOTES_KEYS);
+                    const confVal = findKey(parsed, CONF_KEYS);
+
+                    const hasMeaningful = (v: any) => {
+                      if (v === undefined || v === null) return false;
+                      if (typeof v === 'string') return v.trim().length > 0;
+                      if (Array.isArray(v)) return v.length > 0;
+                      if (typeof v === 'object') return Object.keys(v).length > 0;
+                      return true;
+                    };
+
+                    if (hasMeaningful(summaryVal) || hasMeaningful(recsVal) || hasMeaningful(risksVal) || hasMeaningful(notesVal) || (confVal !== undefined && confVal !== null)) {
+                      const parts: string[] = [];
+                      if (hasMeaningful(summaryVal)) {
+                        parts.push(`### Summary\n\n${String(summaryVal).trim()}`);
+                      }
+
+                      const recsArray = Array.isArray(recsVal) ? recsVal : (typeof recsVal === 'string' ? [recsVal] : []);
+                      if (recsArray.length > 0) {
+                        parts.push(`### Recommendations\n\n${recsArray.map((r: any) => `- ${String(r).trim()}`).join('\n')}`);
+                      }
+
+                      const risksArray = Array.isArray(risksVal) ? risksVal : (typeof risksVal === 'string' ? [risksVal] : []);
+                      if (risksArray.length > 0) {
+                        parts.push(`### Risks\n\n${risksArray.map((r: any) => `- ${String(r).trim()}`).join('\n')}`);
+                      }
+
+                      if (confVal !== undefined && confVal !== null && !Number.isNaN(Number(confVal))) {
+                        const confNum = Number(confVal);
+                        const pct = Math.round(confNum * 100);
+                        parts.push(`**Confidence:** ${pct}%`);
+                      }
+
+                      if (hasMeaningful(notesVal)) {
+                        parts.push(`### Notes\n\n${String(notesVal).trim()}`);
+                      }
+
+                      const md = parts.join('\n\n');
+                      return <MarkdownRenderer content={md} className="text-sm" />;
                     }
-
-                    if (parsed.confidence !== undefined && parsed.confidence !== null && !Number.isNaN(Number(parsed.confidence))) {
-                      const conf = Number(parsed.confidence);
-                      const pct = Math.round(conf * 100);
-                      parts.push(`**Confidence:** ${pct}%`);
-                    }
-
-                    if (parsed.notes && String(parsed.notes).trim().length > 0) {
-                      parts.push(`### Notes\n\n${String(parsed.notes).trim()}`);
-                    }
-
-                    const md = parts.join('\n\n');
-                    return <MarkdownRenderer content={md} className="text-sm" />;
                   }
 
                   // Fallback: render as text/markdown
