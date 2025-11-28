@@ -26,13 +26,30 @@ function Page() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [savedSessions, setSavedSessions] = useState<any[]>([]);
   const [mode, setMode] = useState<"news" | "query">("query");
+  const [preferredLanguage, setPreferredLanguage] = useState<string>("auto");
   const [modeSelected, setModeSelected] = useState<boolean>(false);
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(false);
   const [showWelcome, setShowWelcome] = useState(true);
   const [showScrollButton, setShowScrollButton] = useState(false);
-  const [typingDots, setTypingDots] = useState<string>(".");
+  // phased typing indicator state
+  // const [typingDots, setTypingDots] = useState<string>(".");
+  const [phaseIndex, setPhaseIndex] = useState<number>(0);
+  const phases = [
+    'Macrowise is typing',
+    'Generating analysis report',
+    'Generating sector-wise analysis',
+    'Generating Real Estate insights',
+    'Generating Bond Interest Rates insights',
+    'Generating IT Sector insights',
+    'Generating Energy (Oil & Gas) insights',
+    'Genrating Silver & Gold insights',
+    'Genrating Foreign Exchange insights',
+    'Generating recommendations',
+    'Generating insights',
+    'Generating summary',
+  ];
   const [sessionId, setSessionId] = useState<string | null>(null);
 
   const chatContainerRef = useRef<HTMLDivElement>(null);
@@ -76,12 +93,14 @@ function Page() {
   // Typing dots animation when loading
   useEffect(() => {
     if (!loading) {
-      setTypingDots(".");
+      setPhaseIndex(0);
       return;
     }
+
+    // cycle phases every 900ms
     const id = setInterval(() => {
-      setTypingDots((prev) => (prev === "..." ? "." : prev + "."));
-    }, 400);
+      setPhaseIndex((p) => Math.min(p + 1, phases.length - 1));
+    }, 3000);
     return () => clearInterval(id);
   }, [loading]);
 
@@ -216,7 +235,8 @@ function Page() {
           const response = await sendRequest(
             "news",
             { text: input },
-            sessionId || undefined
+            sessionId || undefined,
+            preferredLanguage
           );
           const normalized = normalizeResponse(response);
           agentMsg = normalized.summary || "";
@@ -226,7 +246,8 @@ function Page() {
           const response = await sendRequest(
             "query",
             { text: input },
-            sessionId || undefined
+            sessionId || undefined,
+            preferredLanguage
           );
           const normalized = normalizeResponse(response);
           agentMsg = normalized.summary || "";
@@ -235,10 +256,11 @@ function Page() {
       } else {
         // follow-up routing
         if (mode === 'news') {
-          const res = await followUpNewsReq(input, sessionId || '');
+          const res = await followUpNewsReq(input, sessionId || '', preferredLanguage);
           agentMsg = res.answer;
         } else {
-          const res = await followUpChatReq(input, sessionId || '');
+          // follow-up chats: include preferred language so server translates answer back
+          const res = await followUpChatReq(input, sessionId || '', preferredLanguage);
           agentMsg = res.answer;
         }
       }
@@ -419,6 +441,19 @@ function Page() {
           >
             <option value="query">Investment Query</option>
             <option value="news">News Analysis</option>
+          </select>
+
+          {/* Language selector: Auto, Hindi (hi), Marathi (mr), Gujarati (gu) */}
+          <select
+            value={preferredLanguage}
+            onChange={(e) => setPreferredLanguage(e.target.value)}
+            className="px-3 py-2 rounded-lg border border-gray-300 bg-white text-gray-700 font-medium focus:outline-none focus:ring-2 focus:ring-gray-400 transition-all cursor-pointer"
+            title="Preferred response language"
+          >
+            <option value="auto">Auto-detect</option>
+            <option value="hi">Hindi</option>
+            <option value="mr">Marathi</option>
+            <option value="gu">Gujarati</option>
           </select>
 
           <div className="flex items-center gap-3">
@@ -740,7 +775,7 @@ function Page() {
                     <div className="flex items-center space-x-2 text-sm text-gray-500 italic">
                       <div className="w-2 h-2 rounded-full bg-gray-300" />
                       <div className="animate-pulse">
-                        Macrowise is typing{typingDots}
+                        {phases[phaseIndex]}
                       </div>
                     </div>
                   </motion.div>

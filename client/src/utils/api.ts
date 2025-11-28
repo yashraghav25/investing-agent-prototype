@@ -20,7 +20,8 @@ export const AuthApi = {
 export async function sendRequest(
   mode: "news" | "query",
   payload: Record<string, any>,
-  session_id?: string
+  session_id?: string,
+  preferred_language?: string
 ): Promise<any> {
   let url = mode === "news" ? "/api/news/summarize" : "/api/query/summarize";
   let headers: Record<string, string> = {};
@@ -32,6 +33,7 @@ export async function sendRequest(
   if (session_id) {
     payload.session_id = session_id;
   }
+  if (preferred_language) payload.preferred_language = preferred_language;
 
   console.log(`API Request: ${url}`, {payload});
 
@@ -77,6 +79,7 @@ export async function sendRequest(
 export async function followUpChatReq(
   question: string,
   session_id: string
+  , preferred_language?: string
 ): Promise<{ answer: string; session_id: string }> {
   let headers: Record<string, string> = {};
   const currentUser = auth.currentUser;
@@ -84,9 +87,11 @@ export async function followUpChatReq(
     const idToken = await currentUser.getIdToken();
     headers["Authorization"] = `Bearer ${idToken}`;
   }
+  const payload: Record<string, any> = { question, session_id };
+  if (preferred_language) payload.preferred_language = preferred_language;
   const response = await api.post(
     "/api/query/follow-up",
-    { question, session_id },
+    payload,
     { headers }
   );
   return response.data; // { answer, session_id }
@@ -95,6 +100,7 @@ export async function followUpChatReq(
 export async function followUpNewsReq(
   question: string,
   session_id: string
+  , preferred_language?: string
 ): Promise<{ answer: string; session_id: string }> {
   let headers: Record<string, string> = {};
   const currentUser = auth.currentUser;
@@ -102,9 +108,11 @@ export async function followUpNewsReq(
     const idToken = await currentUser.getIdToken();
     headers["Authorization"] = `Bearer ${idToken}`;
   }
+  const payload: Record<string, any> = { question, session_id };
+  if (preferred_language) payload.preferred_language = preferred_language;
   const response = await api.post(
     "/api/news/follow-up",
-    { question, session_id },
+    payload,
     { headers }
   );
   return response.data; // { answer, session_id }
