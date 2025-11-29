@@ -27,7 +27,7 @@ const __dirname = path.dirname(__filename);
 // serve data_lake (relative to repo root)
 app.use("/data_lake", express.static(path.join(__dirname, "..", "data_lake")));
 
-app.use(cors());
+app.use(cors({ origin: "*" }));
 app.use(express.json());
 app.use("/api/news", newsRoutes);
 app.use("/api/query", queryRoutes);
