@@ -74,14 +74,32 @@ export async function sendRequest(
 
   } catch (error: any) {
     console.error(`API Error:`, error);
-    throw error.response?.data?.message || error.message || "Unknown error";
+    
+    // Extract meaningful error message from various error formats
+    let errorMessage = "Failed to connect to server";
+    
+    if (error.response) {
+      // Server responded with error status
+      errorMessage = error.response.data?.message 
+        || error.response.data?.error 
+        || error.response.statusText 
+        || `Server error: ${error.response.status}`;
+    } else if (error.request) {
+      // Request made but no response received
+      errorMessage = "No response from server. Please check your connection.";
+    } else if (error.message) {
+      // Error setting up request
+      errorMessage = error.message;
+    }
+    
+    throw new Error(errorMessage);
   }
 }
 
 export async function followUpChatReq(
   question: string,
-  session_id: string
-  , preferred_language?: string
+  session_id: string,
+  preferred_language?: string
 ): Promise<{ answer: string; session_id: string }> {
   let headers: Record<string, string> = {};
   const currentUser = auth.currentUser;
@@ -91,18 +109,28 @@ export async function followUpChatReq(
   }
   const payload: Record<string, any> = { question, session_id };
   if (preferred_language) payload.preferred_language = preferred_language;
-  const response = await api.post(
-    "/api/query/follow-up",
-    payload,
-    { headers }
-  );
-  return response.data; // { answer, session_id }
+  
+  try {
+    const response = await api.post(
+      "/api/query/follow-up",
+      payload,
+      { headers }
+    );
+    return response.data; // { answer, session_id }
+  } catch (error: any) {
+    console.error(`Follow-up API Error:`, error);
+    const errorMessage = error.response?.data?.message 
+      || error.response?.data?.error 
+      || error.message 
+      || "Failed to get follow-up response";
+    throw new Error(errorMessage);
+  }
 }
 
 export async function followUpNewsReq(
   question: string,
-  session_id: string
-  , preferred_language?: string
+  session_id: string,
+  preferred_language?: string
 ): Promise<{ answer: string; session_id: string }> {
   let headers: Record<string, string> = {};
   const currentUser = auth.currentUser;
@@ -112,10 +140,20 @@ export async function followUpNewsReq(
   }
   const payload: Record<string, any> = { question, session_id };
   if (preferred_language) payload.preferred_language = preferred_language;
-  const response = await api.post(
-    "/api/news/follow-up",
-    payload,
-    { headers }
-  );
-  return response.data; // { answer, session_id }
+  
+  try {
+    const response = await api.post(
+      "/api/news/follow-up",
+      payload,
+      { headers }
+    );
+    return response.data; // { answer, session_id }
+  } catch (error: any) {
+    console.error(`News Follow-up API Error:`, error);
+    const errorMessage = error.response?.data?.message 
+      || error.response?.data?.error 
+      || error.message 
+      || "Failed to get news follow-up response";
+    throw new Error(errorMessage);
+  }
 }
