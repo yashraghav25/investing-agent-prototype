@@ -16,7 +16,8 @@ services:
     root: ml_core
     plan: free
     buildCommand: "pip install -r requirements.txt"
-    startCommand: "uvicorn app:app --host 0.0.0.0 --port $PORT"
+    # Ensure the repo root is on PYTHONPATH so `import ml_core.*` works
+    startCommand: "PYTHONPATH=.. uvicorn app:app --host 0.0.0.0 --port $PORT"
     autoDeploy: true
     # requirements.txt is at repo root; ML service will install from there
     # data_lake directory is referenced by ml_core/loader.py, available at ../data_lake
