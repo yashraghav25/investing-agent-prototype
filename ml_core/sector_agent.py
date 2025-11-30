@@ -8,6 +8,8 @@ from ml_core.predictors import (
     get_market_sentiment_score,
 )
 from ml_core.vector_index import get_vector_index
+import asyncio
+from functools import partial
 
 
 class SectorAgent:
@@ -28,7 +30,7 @@ class SectorAgent:
         # Get the representative stock for this sector
         self.representative_stock = self.sector_representatives.get(sector_name, None)
 
-    def qualitative_analysis(
+    async def qualitative_analysis(
         self, news_text: str, openai_api_key: str = None, input_type: str = "news"
     ):
         """
@@ -79,9 +81,17 @@ class SectorAgent:
             try:
                 if input_type == "news":
                     # For news: get both baseline and news-impacted prices
+                    loop = asyncio.get_event_loop()
                     baseline_price, news_impacted_price, technical_indicators = (
-                        predict_news_impact_price(
-                            first_df, news_text, self.sector_name, openai_api_key
+                        await loop.run_in_executor(
+                            None,
+                            partial(
+                                predict_news_impact_price,
+                                first_df,
+                                news_text,
+                                self.sector_name,
+                                openai_api_key,
+                            ),
                         )
                     )
                 else:
@@ -205,7 +215,10 @@ class SectorAgent:
 
 		"""
 
-        result = openai_qualitative_analysis(prompt, openai_api_key)
+        loop = asyncio.get_event_loop()
+        result = await loop.run_in_executor(
+            None, partial(openai_qualitative_analysis, prompt, openai_api_key)
+        )
 
         # Extract the analysis text
         analysis_text = ""

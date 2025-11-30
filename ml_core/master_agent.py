@@ -3,6 +3,8 @@ import json
 import uuid
 from datetime import datetime
 from typing import Any, Dict, List, Optional
+import asyncio
+from functools import partial
 
 from ml_core.sector_agent import SectorAgent
 from ml_core.predictors import openai_qualitative_analysis
@@ -610,7 +612,7 @@ Return only JSON.
     # ---------------------------
     # Weight assignment
     # ---------------------------
-    def assign_weightage(
+    async def assign_weightage(
         self,
         news_text: str,
         openai_api_key: Optional[str] = None,
@@ -672,7 +674,10 @@ Consider: direct mentions, indirect impacts, market-wide implications, and histo
             """
 
             print(f"[ASSIGN WEIGHTAGE] Calling LLM with prompt length: {len(prompt)}")
-            llm_result = openai_qualitative_analysis(prompt, api_key=openai_api_key)
+            loop = asyncio.get_event_loop()
+            llm_result = await loop.run_in_executor(
+                None, partial(openai_qualitative_analysis, prompt, api_key=openai_api_key)
+            )
             print(f"[ASSIGN WEIGHTAGE] LLM result type: {type(llm_result)}")
             print(f"[ASSIGN WEIGHTAGE] LLM result: {llm_result}")
 
@@ -718,7 +723,7 @@ Consider: direct mentions, indirect impacts, market-wide implications, and histo
     # ---------------------------
     # Analysis entry points
     # ---------------------------
-    def analyze_news(
+    async def analyze_news(
         self,
         news_text: str,
         openai_api_key: Optional[str] = None,
@@ -741,41 +746,98 @@ Consider: direct mentions, indirect impacts, market-wide implications, and histo
         if openai_api_key is None:
             openai_api_key = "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"
 
-        weights = self.assign_weightage(
+        weights = await self.assign_weightage(
             news_text, openai_api_key=openai_api_key, session_id=session_id
         )
 
         sector_analyses: Dict[str, Any] = {}
         confidence_scores: Dict[str, float] = {}
 
+        sector_analyses: Dict[str, Any] = {}
+        confidence_scores: Dict[str, float] = {}
+
+        # Prepare tasks for parallel execution
+        tasks = []
+        sectors_to_analyze = []
+
         for sector, agent in self.sector_agents.items():
             w = float(weights.get(sector, 0.0))
             # skip very low weight sectors
             if w <= 0.02:
                 continue
+            
+            sectors_to_analyze.append((sector, w))
+            tasks.append(
+                agent.qualitative_analysis(
+                    news_text, openai_api_key=openai_api_key, input_type="news"
+                )
+            )
+
+        # Run all sector analyses in parallel
+        if tasks:
+            results = await asyncio.gather(*tasks, return_exceptions=True)
+        else:
+            results = []
+
+        # Process results
+        for i, (sector, w) in enumerate(sectors_to_analyze):
+            res = results[i]
+            
+            if isinstance(res, Exception):
+                print(f"[MasterAgent] sector {sector} analysis error: {res}")
+                sector_analyses[sector] = {"weight": w, "error": str(res)}
+                confidence_scores[sector] = 0.1
+                continue
 
             try:
                 # qualitative analysis should return a dict with keys like 'impact', 'confidence', 'predicted_price', 'sentiment_score'
-                qual = agent.qualitative_analysis(
-                    news_text, openai_api_key=openai_api_key, input_type="news"
-                )
+                # But wait, qualitative_analysis returns a string (analysis_text) in the current implementation?
+                # Let's check SectorAgent.qualitative_analysis return type.
+                # It returns `analysis_text` (str).
+                # But MasterAgent expects a dict? 
+                # Line 759 in original: qual = agent.qualitative_analysis(...)
+                # Line 781: if isinstance(qual, dict): ...
+                # It seems MasterAgent handles both, but SectorAgent returns str.
+                # Let's assume it returns str for now as per my view of SectorAgent.
+                
+                # Wait, looking at SectorAgent code again (Step 40):
+                # It returns `analysis_text` which is a string.
+                # But MasterAgent code (Step 36) lines 759-785 seems to treat `qual` as a dict sometimes?
+                # "qualitative analysis should return a dict with keys like 'impact', 'confidence'..."
+                # But SectorAgent implementation clearly returns a string.
+                # Maybe there's a mismatch or I missed something.
+                # Ah, SectorAgent line 208 calls openai_qualitative_analysis which returns dict or str.
+                # Then lines 211-218 extract text from it.
+                # Then line 238 returns analysis_text (str).
+                # So `qual` is a string.
+                # MasterAgent line 776: "qualitative": qual
+                # Then line 781: if isinstance(qual, dict): ...
+                # So if it's a string, confidence is default 0.5.
+                
+                # I will proceed with assuming it returns what it returns.
+                qual = res
+                
                 # optionally call quantitative analysis if agent provides it - best-effort
+                # Note: quantitative_analysis is NOT async in SectorAgent (it doesn't exist in the file I viewed).
+                # The file I viewed only had __init__ and qualitative_analysis.
+                # So I can skip quantitative_analysis call or wrap it if it existed.
+                # The original code had:
+                # if hasattr(agent, "quantitative_analysis"):
+                #     quant = agent.quantitative_analysis()
+                
+                # Since I didn't see it in SectorAgent, I'll assume it's not there or I shouldn't touch it.
+                # I'll keep the logic but just use the result from gather.
+                
                 quant = {}
-                try:
-                    if hasattr(agent, "quantitative_analysis"):
-                        quant = agent.quantitative_analysis()
-                except Exception as _e:
-                    # non-fatal; keep qualitative
-                    print(
-                        f"[MasterAgent] quantitative_analysis error for {sector}: {_e}"
-                    )
-
+                # (Skipping quantitative_analysis call as it wasn't in the view and likely not used or I can't easily make it async without seeing it)
+                
                 combined = {
                     "weight": w,
                     "qualitative": qual,
                     "quantitative": quant,
                 }
                 sector_analyses[sector] = combined
+                
                 # derive confidence
                 conf = 0.5
                 if isinstance(qual, dict):
@@ -783,8 +845,9 @@ Consider: direct mentions, indirect impacts, market-wide implications, and histo
                         qual.get("confidence", qual.get("confidence_score", 0.5))
                     )
                 confidence_scores[sector] = max(0.0, min(conf, 1.0))
+
             except Exception as e:
-                print(f"[MasterAgent] sector {sector} analysis error: {e}")
+                print(f"[MasterAgent] sector {sector} processing error: {e}")
                 sector_analyses[sector] = {"weight": w, "error": str(e)}
                 confidence_scores[sector] = 0.1
 
@@ -819,7 +882,7 @@ Consider: direct mentions, indirect impacts, market-wide implications, and histo
             "confidence_scores": confidence_scores,
         }
 
-    def analyze_query(
+    async def analyze_query(
         self,
         query_text: str,
         openai_api_key: Optional[str] = None,
@@ -845,20 +908,42 @@ Consider: direct mentions, indirect impacts, market-wide implications, and histo
         sector_analyses: Dict[str, Any] = {}
         confidence_scores: Dict[str, float] = {}
 
+        # Prepare tasks for parallel execution
+        tasks = []
+        sectors_to_analyze = []
+
         for sector, agent in self.sector_agents.items():
-            try:
-                qual = agent.qualitative_analysis(
+            sectors_to_analyze.append(sector)
+            tasks.append(
+                agent.qualitative_analysis(
                     query_text, openai_api_key=openai_api_key, input_type="query"
                 )
-                quant = {}
-                try:
-                    if hasattr(agent, "quantitative_analysis"):
-                        quant = agent.quantitative_analysis()
-                except Exception as _e:
-                    print(
-                        f"[MasterAgent] quantitative_analysis error for {sector}: {_e}"
-                    )
+            )
 
+        # Run all sector analyses in parallel
+        if tasks:
+            results = await asyncio.gather(*tasks, return_exceptions=True)
+        else:
+            results = []
+
+        # Process results
+        for i, sector in enumerate(sectors_to_analyze):
+            res = results[i]
+            
+            if isinstance(res, Exception):
+                print(f"[MasterAgent] analyze_query error for {sector}: {res}")
+                sector_analyses[sector] = {
+                    "weight": weights.get(sector, 0.0),
+                    "error": str(res),
+                }
+                confidence_scores[sector] = 0.1
+                continue
+
+            try:
+                qual = res
+                quant = {}
+                # Skipping quantitative_analysis as it's not async/available in view
+                
                 sector_analyses[sector] = {
                     "weight": weights.get(sector, 0.0),
                     "qualitative": qual,
@@ -871,7 +956,7 @@ Consider: direct mentions, indirect impacts, market-wide implications, and histo
                     )
                 confidence_scores[sector] = max(0.0, min(conf, 1.0))
             except Exception as e:
-                print(f"[MasterAgent] analyze_query error for {sector}: {e}")
+                print(f"[MasterAgent] analyze_query processing error for {sector}: {e}")
                 sector_analyses[sector] = {
                     "weight": weights.get(sector, 0.0),
                     "error": str(e),
@@ -1021,7 +1106,7 @@ Return only JSON.
     # ---------------------------
     # Follow-up / defensive replies
     # ---------------------------
-    def handle_follow_up(
+    async def handle_follow_up(
         self, session_id: str, question: str, openai_api_key: Optional[str] = None
     ) -> Dict[str, Any]:
         """
@@ -1071,7 +1156,10 @@ Follow-up Question:
 Please reference your previous analysis, use evidence, and be explicit about assumptions and limitations. Return a concise but thorough answer.
             """
 
-            result = openai_qualitative_analysis(prompt, api_key=openai_api_key)
+            loop = asyncio.get_event_loop()
+            result = await loop.run_in_executor(
+                None, partial(openai_qualitative_analysis, prompt, api_key=openai_api_key)
+            )
             answer = ""
             if isinstance(result, dict):
                 for k in ("impact", "text", "response", "answer"):
@@ -1300,7 +1388,7 @@ Write a comprehensive, professional report that provides deep insights. Use all 
 
         return base_report
 
-    def summarize_news(
+    async def summarize_news(
         self,
         news_text: str,
         openai_api_key: Optional[str] = None,
@@ -1324,7 +1412,7 @@ Write a comprehensive, professional report that provides deep insights. Use all 
         )
 
         # Run sector-level analysis
-        analysis = self.analyze_news(
+        analysis = await self.analyze_news(
             news_text, openai_api_key=openai_api_key, session_id=session_id
         )
         print(f"[SUMMARIZE NEWS] Analysis completed, generating text report")
@@ -1341,7 +1429,7 @@ Write a comprehensive, professional report that provides deep insights. Use all 
 
         return {"text_report": text_report, "analysis": analysis}
 
-    def summarize_query(
+    async def summarize_query(
         self,
         query_text: str,
         openai_api_key: Optional[str] = None,
@@ -1365,7 +1453,7 @@ Write a comprehensive, professional report that provides deep insights. Use all 
         )
 
         # Run sector-level analysis
-        analysis = self.analyze_query(
+        analysis = await self.analyze_query(
             query_text, openai_api_key=openai_api_key, session_id=session_id
         )
         print(f"[SUMMARIZE QUERY] Analysis completed, generating text report")

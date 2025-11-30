@@ -1,4 +1,5 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+import time
 from pydantic import BaseModel
 from ml_core.master_agent import MasterAgent
 from typing import Optional
@@ -14,6 +15,19 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+@app.middleware("http")
+async def log_requests(request: Request, call_next):
+    start_time = time.time()
+    print(f"[REQUEST START] {request.method} {request.url.path} from {request.client.host}")
+    try:
+        response = await call_next(request)
+        process_time = time.time() - start_time
+        print(f"[REQUEST END] {request.method} {request.url.path} - Status: {response.status_code} - Time: {process_time:.2f}s")
+        return response
+    except Exception as e:
+        print(f"[REQUEST ERROR] {request.method} {request.url.path} - Error: {str(e)}")
+        raise e
 
 # Initialize master agent (will lazy-init TF-IDF vector index if missing)
 master_agent = MasterAgent()
@@ -50,10 +64,10 @@ def root():
 
 
 @app.post("/analyze/news")
-def analyze_news_api(data: Input):
+async def analyze_news_api(data: Input):
     """Analyze news impact across sectors"""
     try:
-        result = master_agent.analyze_news(
+        result = await master_agent.analyze_news(
             data.text, openai_api_key=data.openai_api_key, session_id=data.session_id
         )
         return {"success": True, "data": result}
@@ -62,10 +76,10 @@ def analyze_news_api(data: Input):
 
 
 @app.post("/analyze/query")
-def analyze_query_api(data: Input):
+async def analyze_query_api(data: Input):
     """Analyze investment queries across sectors"""
     try:
-        result = master_agent.analyze_query(
+        result = await master_agent.analyze_query(
             data.text, openai_api_key=data.openai_api_key, session_id=data.session_id
         )
         return {"success": True, "data": result}
@@ -74,10 +88,10 @@ def analyze_query_api(data: Input):
 
 
 @app.post("/chat/follow-up")
-def handle_follow_up_api(data: FollowUpInput):
+async def handle_follow_up_api(data: FollowUpInput):
     """Handle follow-up questions with defensive analysis"""
     try:
-        result = master_agent.handle_follow_up(
+        result = await master_agent.handle_follow_up(
             data.session_id, data.question, openai_api_key=data.openai_api_key
         )
         return {"success": True, "data": result}
@@ -103,7 +117,7 @@ def get_sectors():
 # Summary-only endpoints
 # ---------------------------
 @app.post("/summarize/news")
-def summarize_news_api(data: Input):
+async def summarize_news_api(data: Input):
     """Return a comprehensive text-only summary for news input"""
     try:
         print(f"[PYTHON API] summarize_news called with text: '{data.text}'")
@@ -117,7 +131,7 @@ def summarize_news_api(data: Input):
         )
         print(f"[PYTHON API] Full data object: {data}")
         print(f"[PYTHON API] Data dict: {data.__dict__}")
-        summary = master_agent.summarize_news(
+        summary = await master_agent.summarize_news(
             data.text, openai_api_key=data.openai_api_key, session_id=data.session_id
         )
         print(
@@ -136,10 +150,10 @@ def summarize_news_api(data: Input):
 
 
 @app.post("/summarize/query")
-def summarize_query_api(data: Input):
+async def summarize_query_api(data: Input):
     """Return a comprehensive text-only summary for query input"""
     try:
-        summary = master_agent.summarize_query(
+        summary = await master_agent.summarize_query(
             data.text, openai_api_key=data.openai_api_key, session_id=data.session_id
         )
         return {
