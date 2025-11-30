@@ -3,7 +3,7 @@ import axios from "axios";
 import { auth } from "../config/firebaseConfig";
 
 const api = axios.create({ 
-  baseURL: import.meta.env.VITE_API_URL || "/" 
+  baseURL: import.meta.env.VITE_API_URL || "https://investing-agent-prototype.onrender.com" 
 });
 
 export const AuthApi = {
