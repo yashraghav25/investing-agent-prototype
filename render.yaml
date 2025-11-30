@@ -11,8 +11,8 @@ services:
   - type: web
     name: investing-agent-ml-core
     env: python
-    root: .
+    root: ml_core
     plan: free
     buildCommand: "pip install -r requirements.txt"
-    startCommand: "uvicorn ml_core.app:app --host 0.0.0.0 --port $PORT"
+    startCommand: "uvicorn app:app --host 0.0.0.0 --port $PORT"
     autoDeploy: true
