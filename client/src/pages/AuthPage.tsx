@@ -9,7 +9,6 @@ const AuthPage: React.FC = () => {
   const {
     signInWithEmail,
     signUpWithEmail,
-    error,
     clearError,
     loading,
     signInWithGoogle,
@@ -17,12 +16,10 @@ const AuthPage: React.FC = () => {
   const [isSignup, setIsSignup] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [localError, setLocalError] = useState("");
   const navigate = useNavigate();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLocalError("");
     clearError();
 
     if (!email || !password) {
@@ -44,7 +41,6 @@ const AuthPage: React.FC = () => {
 
   const handleGoogle = async () => {
     clearError();
-    setLocalError("");
     try {
       await signInWithGoogle();
       navigate("/");
@@ -106,7 +102,6 @@ const AuthPage: React.FC = () => {
           onClick={() => {
             setIsSignup(!isSignup);
             clearError();
-            setLocalError("");
           }}
         >
           {isSignup
