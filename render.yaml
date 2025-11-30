@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: investing-agent-server
+    env: node
+    root: server
+    plan: free
+    buildCommand: "npm ci"
+    startCommand: "npm start"
+    autoDeploy: true
+    # data_lake is served by server at /data_lake route, so it needs to be available
+    # Render will symlink or copy parent directories as needed
+
+  - type: web
+    name: investing-agent-ml-core
+    env: python
+    root: ml_core
+    plan: free
+    buildCommand: "pip install -r requirements.txt"
+    startCommand: "uvicorn app:app --host 0.0.0.0 --port $PORT"
+    autoDeploy: true
+    # requirements.txt is at repo root; ML service will install from there
+    # data_lake directory is referenced by ml_core/loader.py, available at ../data_lake
