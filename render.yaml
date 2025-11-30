@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: investing-agent-server
+    env: node
+    root: server
+    plan: free
+    buildCommand: "npm ci"
+    startCommand: "npm start"
+    autoDeploy: true
+
+  - type: web
+    name: investing-agent-ml-core
+    env: python
+    root: ml_core
+    plan: free
+    buildCommand: "pip install -r requirements.txt"
+    startCommand: "uvicorn app:app --host 0.0.0.0 --port $PORT"
+    autoDeploy: true

@@ -1,26 +1,55 @@
 import { useState, useRef, useEffect } from "react";
 import { useAuthContext } from "../components/AuthProvider";
 import { useNavigate } from "react-router-dom";
-import { sendRequest } from "../utils/api";
+import { sendRequest, followUpChatReq, followUpNewsReq } from "../utils/api";
 import { motion } from "framer-motion";
+import MarkdownRenderer from "../components/MarkdownRenderer";
+import SectorAnalysis from "../components/SectorAnalysis";
+import {
+  loadSessions,
+  loadMessages,
+  saveMessages,
+  upsertSessionMeta,
+  removeSession,
+} from "../utils/localChat";
 
 type Message = {
   role: "user" | "agent";
   text: string;
   timestamp?: Date;
+  analysis?: any; // For storing the full analysis data
 };
 
 function Page() {
   const { user, loading: authLoading, logout } = useAuthContext();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [savedSessions, setSavedSessions] = useState<any[]>([]);
   const [mode, setMode] = useState<"news" | "query">("query");
+  const [preferredLanguage, setPreferredLanguage] = useState<string>("auto");
+  const [modeSelected, setModeSelected] = useState<boolean>(false);
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(false);
   const [showWelcome, setShowWelcome] = useState(true);
   const [showScrollButton, setShowScrollButton] = useState(false);
-  const [typingDots, setTypingDots] = useState<string>(".");
+  // phased typing indicator state
+  // const [typingDots, setTypingDots] = useState<string>(".");
+  const [phaseIndex, setPhaseIndex] = useState<number>(0);
+  const phases = [
+    'Macrowise is typing',
+    'Generating analysis report',
+    'Generating sector-wise analysis',
+    'Generating Real Estate insights',
+    'Generating Bond Interest Rates insights',
+    'Generating IT Sector insights',
+    'Generating Energy (Oil & Gas) insights',
+    'Genrating Silver & Gold insights',
+    'Genrating Foreign Exchange insights',
+    'Generating recommendations',
+    'Generating insights',
+    'Generating summary',
+  ];
   const [sessionId, setSessionId] = useState<string | null>(null);
 
   const chatContainerRef = useRef<HTMLDivElement>(null);
@@ -64,12 +93,14 @@ function Page() {
   // Typing dots animation when loading
   useEffect(() => {
     if (!loading) {
-      setTypingDots(".");
+      setPhaseIndex(0);
       return;
     }
+
+    // cycle phases every 900ms
     const id = setInterval(() => {
-      setTypingDots((prev) => (prev === "..." ? "." : prev + "."));
-    }, 400);
+      setPhaseIndex((p) => Math.min(p + 1, phases.length - 1));
+    }, 3000);
     return () => clearInterval(id);
   }, [loading]);
 
@@ -78,10 +109,18 @@ function Page() {
     // If user object has session_id, use it
     if (user && (user as any).session_id) {
       setSessionId((user as any).session_id);
-    } else if (user) {
-      // Try to fetch profile to get session_ids for robustness (optional)
+    } else if (user && !sessionId) {
+      // Generate a new session ID if user is logged in but no session ID exists
+      const newSessionId = crypto.randomUUID();
+      setSessionId(newSessionId);
     }
-  }, [user]);
+    // load saved sessions
+    try {
+      setSavedSessions(loadSessions());
+    } catch (e) {
+      console.error('loading sessions', e);
+    }
+  }, [user, sessionId]);
 
   const scrollToBottom = () => {
     if (chatContainerRef.current) {
@@ -94,6 +133,66 @@ function Page() {
     }
   };
 
+  // Helper to find a nested key in an object
+  const findKey = (obj: any, key: string): any => {
+    if (!obj || typeof obj !== 'object') return undefined;
+    if (Object.prototype.hasOwnProperty.call(obj, key)) return obj[key];
+    for (const k of Object.keys(obj)) {
+      const val = obj[k];
+      if (typeof val === 'object') {
+        const found = findKey(val, key);
+        if (found !== undefined) return found;
+      }
+    }
+    return undefined;
+  };
+
+  // Normalize API response to { summary: string, analysis: { analysis: Record, final_response: string, confidence_scores, weights } }
+  const normalizeResponse = (resp: any) => {
+    if (!resp) return { summary: '', analysis: null };
+    // resp might be an object where actual payload is nested under data
+    const root = resp.data || resp;
+    let summary = root.summary || root.text_report || root.text || findKey(root, 'summary') || '';
+
+    let analysisRaw = root.analysis || findKey(root, 'analysis') || root.sector_analyses || findKey(root, 'sector_analyses') || null;
+
+    // If analysisRaw is null, maybe the root itself contains sector keys; use root
+    if (!analysisRaw && typeof root === 'object') {
+      analysisRaw = root;
+    }
+
+    // If analysisRaw is a JSON string, try parse
+    if (typeof analysisRaw === 'string') {
+      try {
+        analysisRaw = JSON.parse(analysisRaw);
+      } catch (e) {
+        // leave as string
+      }
+    }
+
+    // Extract final_response
+    let finalResp = findKey(analysisRaw, 'final_response') || findKey(root, 'final_response') || '';
+    if (finalResp && typeof finalResp !== 'string') {
+      // If there's a nested summary inside finalResp
+      if (finalResp.summary && typeof finalResp.summary === 'string') finalResp = finalResp.summary;
+      else finalResp = JSON.stringify(finalResp);
+    }
+
+    const normalizedAnalysis = {
+      analysis: (analysisRaw && (analysisRaw.analysis || analysisRaw.sector_analyses)) ? (analysisRaw.analysis || analysisRaw.sector_analyses) : (typeof analysisRaw === 'object' ? analysisRaw : {}),
+      final_response: finalResp || '',
+      confidence_scores: analysisRaw?.confidence_scores || analysisRaw?.confidences || {},
+      weights: analysisRaw?.weights || analysisRaw?.sector_weights || {},
+    };
+
+    // If summary is empty but final_response has content, use it as summary
+    if ((!summary || summary.length === 0) && normalizedAnalysis.final_response) {
+      summary = normalizedAnalysis.final_response;
+    }
+
+    return { summary, analysis: normalizedAnalysis };
+  };
+
   const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     setInput(e.target.value);
     // No height adjustment - let the textarea handle scrolling internally
@@ -102,6 +201,10 @@ function Page() {
   const handleSubmit = async () => {
     if (!input.trim() || loading) return;
 
+    if (!modeSelected) {
+      // require explicit selection before opening chat
+      setModeSelected(true);
+    }
     if (showWelcome) setShowWelcome(false);
 
     const userMessage: Message = {
@@ -120,29 +223,68 @@ function Page() {
 
     try {
       let agentMsg = "";
-      if (mode === "news") {
-        const summary = await sendRequest(
-          "news",
-          { text: input },
-          sessionId || undefined
-        );
-        agentMsg = summary;
+      let analysisData = null;
+      console.log(`Sending request with sessionId: ${sessionId}, mode: ${mode}, text: "${input}"`);
+
+      // Determine whether this is the initial paste/submit or a follow-up
+      const isInitial = messages.length === 0 || !modeSelected || (messages.length > 0 && messages.find(m => m.role === 'agent') == null);
+
+      if (isInitial) {
+        // initial submission goes to summarize endpoints
+        if (mode === "news") {
+          const response = await sendRequest(
+            "news",
+            { text: input },
+            sessionId || undefined,
+            preferredLanguage
+          );
+          const normalized = normalizeResponse(response);
+          agentMsg = normalized.summary || "";
+          analysisData = normalized.analysis;
+        } else {
+          // query mode: get full response structure
+          const response = await sendRequest(
+            "query",
+            { text: input },
+            sessionId || undefined,
+            preferredLanguage
+          );
+          const normalized = normalizeResponse(response);
+          agentMsg = normalized.summary || "";
+          analysisData = normalized.analysis;
+        }
       } else {
-        // query mode: original or call followUpChatReq if needed
-        const resp = await sendRequest(
-          "query",
-          { input: input },
-          sessionId || undefined
-        );
-        // Standardize: accept answer if present, else fallback
-        agentMsg = resp?.answer || resp?.response || resp;
+        // follow-up routing
+        if (mode === 'news') {
+          const res = await followUpNewsReq(input, sessionId || '', preferredLanguage);
+          agentMsg = res.answer;
+        } else {
+          // follow-up chats: include preferred language so server translates answer back
+          const res = await followUpChatReq(input, sessionId || '', preferredLanguage);
+          agentMsg = res.answer;
+        }
       }
+
+      console.log(`Received response: "${agentMsg?.substring(0, 100)}..."`);
       const agentMessage: Message = {
         role: "agent",
         text: agentMsg,
         timestamp: new Date(),
+        analysis: analysisData,
       };
-      setMessages((prev) => [...prev, agentMessage]);
+      setMessages((prev) => {
+        const newMsgs = [...prev, agentMessage];
+        try {
+          if (sessionId) {
+            saveMessages(sessionId, newMsgs.map((m) => ({ ...m, timestamp: m.timestamp ? (m.timestamp as Date).toISOString() : new Date().toISOString() })));
+            upsertSessionMeta({ sessionId, title: newMsgs.find(m=>m.role==='user')?.text?.slice(0,60) || 'Chat', preview: agentMsg?.slice(0,100), updatedAt: new Date().toISOString() });
+            setSavedSessions(loadSessions());
+          }
+        } catch (e) {
+          console.error('persist messages', e);
+        }
+        return newMsgs;
+      });
     } catch (err: any) {
       const errorMessage: Message = {
         role: "agent",
@@ -165,6 +307,34 @@ function Page() {
   const handleSignOut = async () => {
     await logout();
     navigate("/landing");
+  };
+
+  const handleNewChat = () => {
+    // Generate a new session ID
+    const newSessionId = crypto.randomUUID();
+    setSessionId(newSessionId);
+    setMessages([]);
+    setShowWelcome(true);
+    setInput("");
+    // persist session meta
+    try {
+      upsertSessionMeta({ sessionId: newSessionId, title: 'New Chat', updatedAt: new Date().toISOString() });
+      setSavedSessions(loadSessions());
+    } catch (e) {
+      console.error('upsert session', e);
+    }
+  };
+
+  const loadSession = (id: string) => {
+    if (!id) return;
+    try {
+      const msgs = loadMessages(id).map((m) => ({ ...m, timestamp: m.timestamp ? new Date(m.timestamp) : new Date() }));
+      setSessionId(id);
+      setMessages(msgs as any);
+      setShowWelcome(false);
+    } catch (e) {
+      console.error('loadSession error', e);
+    }
   };
 
   if (authLoading) {
@@ -240,13 +410,50 @@ function Page() {
         </div>
 
         <div className="flex items-center gap-4">
+          <button
+            onClick={handleNewChat}
+            className="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-white rounded-lg font-medium transition-colors flex items-center gap-2"
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              fill="none"
+              viewBox="0 0 24 24"
+              strokeWidth={1.5}
+              stroke="currentColor"
+              className="w-4 h-4"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M12 4.5v15m7.5-7.5h-15"
+              />
+            </svg>
+            New Chat
+          </button>
           <select
             value={mode}
-            onChange={(e) => setMode(e.target.value as "news" | "query")}
+            onChange={(e) => {
+              // When user switches mode, treat next submit as an initial summarize
+              setMode(e.target.value as "news" | "query");
+              setModeSelected(false);
+            }}
             className="px-4 py-2 rounded-lg border border-gray-300 bg-white text-gray-900 font-medium focus:outline-none focus:ring-2 focus:ring-gray-400 transition-all cursor-pointer"
           >
             <option value="query">Investment Query</option>
             <option value="news">News Analysis</option>
+          </select>
+
+          {/* Language selector: Auto, Hindi (hi), Marathi (mr), Gujarati (gu) */}
+          <select
+            value={preferredLanguage}
+            onChange={(e) => setPreferredLanguage(e.target.value)}
+            className="px-3 py-2 rounded-lg border border-gray-300 bg-white text-gray-700 font-medium focus:outline-none focus:ring-2 focus:ring-gray-400 transition-all cursor-pointer"
+            title="Preferred response language"
+          >
+            <option value="auto">Auto-detect</option>
+            <option value="hi">Hindi</option>
+            <option value="mr">Marathi</option>
+            <option value="gu">Gujarati</option>
           </select>
 
           <div className="flex items-center gap-3">
@@ -305,9 +512,58 @@ function Page() {
             </h2>
           </div>
           <div className="flex-1 overflow-y-auto p-4">
-            <button className="w-full text-left px-4 py-3 rounded-lg hover:bg-gray-50 transition-colors text-gray-700">
-              Current Chat
-            </button>
+            <div className="space-y-2">
+              <button
+                onClick={handleNewChat}
+                className="w-full text-left px-4 py-3 rounded-lg hover:bg-gray-50 transition-colors text-gray-700 border-2 border-dashed border-gray-300 hover:border-gray-400 flex items-center gap-2"
+              >
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  strokeWidth={1.5}
+                  stroke="currentColor"
+                  className="w-4 h-4"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M12 4.5v15m7.5-7.5h-15"
+                  />
+                </svg>
+                New Chat
+              </button>
+              <div className="px-4 py-2 text-sm text-gray-500 bg-gray-50 rounded-lg">
+                Current Session: {sessionId ? sessionId.slice(0, 8) + '...' : 'None'}
+              </div>
+
+              {/* Saved sessions list */}
+              <div className="mt-4 space-y-2">
+                {savedSessions.length === 0 ? (
+                  <div className="text-xs text-gray-400">No saved conversations</div>
+                ) : (
+                  savedSessions.map((s: any) => (
+                    <div key={s.sessionId} className="flex items-center justify-between gap-2">
+                      <button
+                        onClick={() => loadSession(s.sessionId)}
+                        className="text-left truncate w-full px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors"
+                        title={s.title || s.preview || s.sessionId}
+                      >
+                        <div className="text-sm font-medium text-gray-800">{s.title || 'Chat'}</div>
+                        <div className="text-xs text-gray-500 truncate">{s.preview || ''}</div>
+                      </button>
+                      <button
+                        onClick={() => { removeSession(s.sessionId); setSavedSessions(loadSessions()); }}
+                        className="p-2 text-gray-400 hover:text-red-500"
+                        title="Delete"
+                      >
+                        &times;
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
           </div>
         </aside>
 
@@ -422,8 +678,8 @@ function Page() {
                       <div
                         className={`flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center ${
                           msg.role === "user"
-                            ? "bg-blue-600 text-white"
-                            : "bg-gray-200 text-gray-600"
+                            ? "bg-gray-700 text-white"
+                            : "bg-white text-gray-600"
                         }`}
                       >
                         {msg.role === "user" ? (
@@ -459,19 +715,40 @@ function Page() {
                         )}
                       </div>
 
-                      {/* Message bubble */}
-                      <div className="flex flex-col">
-                        <div
-                          className={`px-4 py-3 rounded-2xl shadow-sm ${
-                            msg.role === "user"
-                              ? "bg-blue-600 text-white rounded-br-md"
-                              : "bg-gray-100 text-gray-900 rounded-bl-md"
-                          }`}
-                        >
-                          <div className="whitespace-pre-wrap leading-relaxed text-sm">
-                            {msg.text}
+                        {/* Message bubble */}
+                        <div className="flex flex-col">
+                          <div
+                            className={`px-4 py-3 rounded-2xl shadow-sm ${
+                              msg.role === "user"
+                                ? "bg-gray-700 text-white rounded-br-md"
+                                : " text-gray-900 rounded-bl-md"
+                            }`}
+                          >
+                            {msg.role === "user" ? (
+                              <div className="whitespace-pre-wrap leading-relaxed text-sm">
+                                {msg.text}
+                              </div>
+                            ) : (
+                              // If agent message contains structured analysis, we skip rendering
+                              // the full raw text here to avoid duplicate content. The
+                              // `SectorAnalysis` UI will display the formatted report.
+                              msg.analysis ? (
+                                <div className="text-sm font-medium text-gray-800">Analysis attached</div>
+                              ) : (
+                                <MarkdownRenderer content={msg.text} />
+                              )
+                            )}
                           </div>
-                        </div>
+
+                          {/* Sector Analysis for agent messages with analysis data */}
+                          {msg.role === "agent" && msg.analysis && (
+                            <div className="mt-4 max-w-4xl">
+                              <SectorAnalysis
+                                analysis={msg.analysis}
+                                summary={msg.text}
+                              />
+                            </div>
+                          )}
 
                         {/* Timestamp */}
                         {msg.timestamp && (
@@ -498,7 +775,7 @@ function Page() {
                     <div className="flex items-center space-x-2 text-sm text-gray-500 italic">
                       <div className="w-2 h-2 rounded-full bg-gray-300" />
                       <div className="animate-pulse">
-                        Macrowise is typing{typingDots}
+                        {phases[phaseIndex]}
                       </div>
                     </div>
                   </motion.div>

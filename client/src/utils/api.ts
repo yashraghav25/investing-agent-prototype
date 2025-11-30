@@ -2,7 +2,9 @@ import axios from "axios";
 
 import { auth } from "../config/firebaseConfig";
 
-const api = axios.create({ baseURL: "/" });
+const api = axios.create({ 
+  baseURL: import.meta.env.VITE_API_URL || "/" 
+});
 
 export const AuthApi = {
   verifyToken: async (idToken: string) => {
@@ -20,9 +22,10 @@ export const AuthApi = {
 export async function sendRequest(
   mode: "news" | "query",
   payload: Record<string, any>,
-  session_id?: string
+  session_id?: string,
+  preferred_language?: string
 ): Promise<any> {
-  let url = mode === "news" ? "/api/news/summarize" : "/api/query";
+  let url = mode === "news" ? "/api/news/summarize" : "/api/query/summarize";
   let headers: Record<string, string> = {};
   const currentUser = auth.currentUser;
   if (currentUser) {
@@ -32,12 +35,45 @@ export async function sendRequest(
   if (session_id) {
     payload.session_id = session_id;
   }
+  if (preferred_language) payload.preferred_language = preferred_language;
+
+  console.log(`API Request: ${url}`, {payload});
+
   try {
     const response = await api.post(url, payload, { headers });
-    // For news, return summary; for query, return as-is
-    if (mode === "news" && response.data.summary) return response.data.summary;
-    return response.data;
+    console.log(`API Response:`, response.data);
+
+    // Normalize server response into stable shape expected by frontend
+    const data = response.data;
+
+    // If server returned success with summary/analysis
+    if (data && data.success) {
+      return {
+        success: true,
+        summary: data.summary || data.text_report || data.final_response || data.text || '',
+        analysis: data.analysis || data.data || null,
+      };
+    }
+
+    // If server returned an object with summary/analysis keys but no success flag
+    if (data && (data.summary || data.text_report || data.analysis)) {
+      return {
+        success: true,
+        summary: data.summary || data.text_report || data.final_response || data.text || '',
+        analysis: data.analysis || data.data || null,
+      };
+    }
+
+    // If server returned just a string (summary), wrap it
+    if (typeof data === 'string') {
+      return { success: true, summary: data, analysis: null };
+    }
+
+    // Fallback: return raw data wrapped
+    return { success: false, summary: '', analysis: data };
+
   } catch (error: any) {
+    console.error(`API Error:`, error);
     throw error.response?.data?.message || error.message || "Unknown error";
   }
 }
@@ -45,6 +81,7 @@ export async function sendRequest(
 export async function followUpChatReq(
   question: string,
   session_id: string
+  , preferred_language?: string
 ): Promise<{ answer: string; session_id: string }> {
   let headers: Record<string, string> = {};
   const currentUser = auth.currentUser;
@@ -52,9 +89,32 @@ export async function followUpChatReq(
     const idToken = await currentUser.getIdToken();
     headers["Authorization"] = `Bearer ${idToken}`;
   }
+  const payload: Record<string, any> = { question, session_id };
+  if (preferred_language) payload.preferred_language = preferred_language;
   const response = await api.post(
     "/api/query/follow-up",
-    { question, session_id },
+    payload,
+    { headers }
+  );
+  return response.data; // { answer, session_id }
+}
+
+export async function followUpNewsReq(
+  question: string,
+  session_id: string
+  , preferred_language?: string
+): Promise<{ answer: string; session_id: string }> {
+  let headers: Record<string, string> = {};
+  const currentUser = auth.currentUser;
+  if (currentUser) {
+    const idToken = await currentUser.getIdToken();
+    headers["Authorization"] = `Bearer ${idToken}`;
+  }
+  const payload: Record<string, any> = { question, session_id };
+  if (preferred_language) payload.preferred_language = preferred_language;
+  const response = await api.post(
+    "/api/news/follow-up",
+    payload,
     { headers }
   );
   return response.data; // { answer, session_id }

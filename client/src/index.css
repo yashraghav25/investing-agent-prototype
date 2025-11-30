@@ -1,1 +1,47 @@
 @import "tailwindcss";
+
+/* Additional styles for markdown content */
+.markdown-content {
+  /* Ensure proper spacing and typography */
+  line-height: 1.6;
+}
+
+.markdown-content h1:first-child,
+.markdown-content h2:first-child,
+.markdown-content h3:first-child,
+.markdown-content h4:first-child {
+  margin-top: 0;
+}
+
+.markdown-content p:last-child {
+  margin-bottom: 0;
+}
+
+.markdown-content ul:last-child,
+.markdown-content ol:last-child {
+  margin-bottom: 0;
+}
+
+/* Ensure code blocks don't break layout */
+.markdown-content pre {
+  white-space: pre-wrap;
+  word-wrap: break-word;
+}
+
+/* Style for inline code in dark backgrounds */
+.markdown-content code {
+  background-color: rgba(255, 255, 255, 0.1);
+  color: inherit;
+}
+
+/* Ensure tables are responsive */
+.markdown-content table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+/* Better styling for blockquotes */
+.markdown-content blockquote {
+  border-left-color: #d1d5db;
+  background-color: rgba(249, 250, 251, 0.5);
+}
