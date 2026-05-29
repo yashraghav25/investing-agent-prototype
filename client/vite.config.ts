@@ -8,13 +8,13 @@ export default defineConfig({
     proxy: {
       "/api": {
         //backend url here
-        target: "http://localhost:5000",
+        target: "https://investing-agent-prototype.onrender.com",
         changeOrigin: true,
         secure: false,
       },
       "/data_lake": {
         //fastapi url here
-        target: "http://127.0.0.1:8000/",
+        target: "https://investing-agent-prototype.onrender.com",
         changeOrigin: true,
         secure: false,
       },
