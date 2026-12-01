@@ -1,22 +1,24 @@
-// Import the functions you need from the SDKs you need
 import { initializeApp } from "firebase/app";
-import { getAuth , GoogleAuthProvider } from "firebase/auth";
-// TODO: Add SDKs for Firebase products that you want to use
-// https://firebase.google.com/docs/web/setup#available-libraries
+import { getAuth, GoogleAuthProvider } from "firebase/auth";
 
-// Your web app's Firebase configuration
-// For Firebase JS SDK v7.20.0 and later, measurementId is optional
+// Public Firebase *web* config. These values are NOT secrets (they identify the
+// project and ship to every browser); access is controlled by Firebase Auth rules
+// and the authorized-domains list. Set them via VITE_FIREBASE_* env vars.
 const firebaseConfig = {
-  apiKey: "AIzaSyB9OOvyMpDxNKV0FbpHJq3od2vwLkdnKjk",
-  authDomain: "macrowise-prototype.firebaseapp.com",
-  projectId: "macrowise-prototype",
-  storageBucket: "macrowise-prototype.firebasestorage.app",
-  messagingSenderId: "69404354813",
-  appId: "1:69404354813:web:6e18fac1cee22b93bd7694",
-  measurementId: "G-D0WBM2NZRJ",
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID,
 };
 
-// Initialize Firebase
+for (const [k, v] of Object.entries(firebaseConfig)) {
+  if (!v) {
+    throw new Error(
+      `Missing Firebase config value "${k}". Copy client/.env.example to client/.env and fill it in.`
+    );
+  }
+}
+
 const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 export const provider = new GoogleAuthProvider();

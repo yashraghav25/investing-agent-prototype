@@ -1,45 +1,11 @@
-# Core ML and Data Processing
+# Runtime dependencies for the ML service (FastAPI + scikit-learn TF-IDF retrieval).
+# Removed as unused: openai, torch, transformers, sentence-transformers, faiss-cpu,
+# chromadb, sqlalchemy, docker, scipy (installed transitively by scikit-learn).
 pandas>=1.5.0
 numpy>=1.21.0
 scikit-learn>=1.1.0
-scipy>=1.9.0
-
-# NLP and Embeddings
-sentence-transformers>=2.2.0
-transformers>=4.21.0
-torch>=1.12.0
-
-# Vector Search and Similarity
-faiss-cpu>=1.7.0
-chromadb>=0.4.0
-
-# Web Framework
 fastapi>=0.95.0
 uvicorn[standard]>=0.20.0
 pydantic>=1.10.0
-
-# OpenAI Integration
-openai>=1.0.0
-
-# Database
-sqlalchemy>=1.4.0
-
-# Utilities
-python-dotenv>=0.19.0
-tqdm>=4.64.0
-joblib>=1.2.0
 requests>=2.28.0
-
-# Technical Analysis (Optional)
-# pandas-ta==0.4.71b0
-# ta-lib==0.4.0
-
-# Development and Testing
-pytest>=7.0.0
-pytest-asyncio>=0.20.0
-black>=22.0.0
-flake8>=5.0.0
-
-# Production Deployment
-gunicorn>=20.1.0
-docker>=6.0.0
+python-dotenv>=0.19.0

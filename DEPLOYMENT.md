@@ -1,111 +1,52 @@
-# Deployment Guide
+# Deployment Guide (fresh setup)
 
-## Overview
+Order: **Firebase -> MongoDB Atlas -> Render (ML, then API) -> Vercel -> back to Firebase/Render to wire URLs.**
 
-This repo is a prototype with three components:
+## 1. Firebase (Authentication only, no service account)
+1. Console -> Add project (e.g. `macrowise`). Analytics is optional.
+2. Build -> Authentication -> Get started -> Sign-in method: enable **Email/Password** and **Google**
+   (set the support email for Google).
+3. Project settings -> General -> Your apps -> **Web app** -> register; copy `apiKey`, `authDomain`,
+   `projectId`, `appId`. These become the `VITE_FIREBASE_*` variables.
+4. Authentication -> Settings -> **Authorized domains**: keep `localhost`, add your Vercel domain
+   (`your-app.vercel.app` plus any custom domain). Google sign-in popups fail on unlisted domains.
+5. Do **not** create or download a service account key. The backend only needs `FIREBASE_PROJECT_ID`.
+6. Optional hardening: Google Cloud Console -> APIs & Services -> Credentials -> restrict the Firebase
+   browser API key by HTTP referrer (Vercel domain + localhost).
 
-- `client/` — React + Vite frontend (deploy to Vercel)
-- `server/` — Node.js Express API (deploy to Render using `render.yaml`)
-- `ml_core/` — Python FastAPI ML microservice (deploy to Render using `render.yaml`)
-- `data_lake/` — shared structured data (CSV, text files) used by both `server` and `ml_core`
-- `requirements.txt` — Python dependencies at repo root (used by ML service build)
+## 2. MongoDB Atlas
+Create a free cluster and a database user with a **new** password. Allow Render's outbound traffic
+(simplest: Network Access `0.0.0.0/0` together with a strong password; tighten if you can).
+Copy the `mongodb+srv://...` string into `MONGODB_URI`.
 
-## Goals
+## 3. Render
+Push the repo, then Render -> New -> Blueprint -> select the repo (`render.yaml`). Two services are created:
 
-- Frontend: deploy to Vercel (free, automatic with GitHub integration)
-- Backend & ML: deploy to Render (free web services) using `render.yaml` in repo root
+| Service | Start command | Notes |
+|---|---|---|
+| `investing-agent-ml` (Python) | `uvicorn ml_core.app:app --host 0.0.0.0 --port $PORT` | Health `/health`; needs a persistent disk for SQLite |
+| `investing-agent-api` (Node) | `cd server && node server.js` | Health `/health` |
 
-## Quick steps — Frontend (Vercel)
+Generate the shared secret once (`openssl rand -hex 32`) and set the **same** `ML_SERVICE_TOKEN` on both.
 
-1. Go to https://vercel.com and sign in with GitHub.
-2. Import the repository `yashraghav25/investing-agent-prototype`.
-3. In the Vercel import settings set `Root Directory` to `client`.
-4. Framework Preset: `Vite` (detected automatically for most setups).
-5. Build Command: `npm run build` (default) — Output Directory: `dist`.
-6. Set any environment variables the frontend needs (if any). Deploy.
+* ML service env: `LLM_API_KEY`, `ML_SERVICE_TOKEN` (`REASONING_DB_PATH` and `PYTHON_VERSION` are preset).
+* API env: `MONGODB_URI`, `FIREBASE_PROJECT_ID`, `ML_SERVICE_TOKEN`, `PYTHON_API_BASE` (the ML service's
+  `https://...onrender.com` URL), `CORS_ORIGINS` (your Vercel URL, no trailing slash; comma-separate several),
+  optional `GOOGLE_TRANSLATE_API_KEY`.
 
-### Alternative CLI (optional)
+**SQLite on Render:** the filesystem is ephemeral. `render.yaml` attaches a 1 GB disk at `/var/data`,
+which requires a paid instance (`starter`). On the free plan remove the `disk` block: the service works,
+but analysis history is lost whenever the instance restarts or spins down (follow-up questions then answer
+"No previous analysis found"). A disk also limits the service to one instance, which is fine here.
 
-```bash
-# from repo root
-cd client
-npm i
-npm run build
-# then use vercel CLI if you prefer
-vercel --prod --confirm
-```
+Free instances spin down when idle, so the first request can take about a minute. Analyses can take
+minutes; the Node-to-ML timeout is 5 minutes.
 
-## Quick steps — Backend + ML (Render)
+## 4. Vercel
+Import the repo with **Root Directory `client`**, framework Vite, build `npm run build`, output `dist`.
+Environment variables (all public): `VITE_API_URL` (Render API URL, no trailing slash) and the four `VITE_FIREBASE_*`.
+After the first deploy, add the final Vercel domain to Firebase Authorized domains and to `CORS_ORIGINS`
+on Render (restart the API after changing env vars).
 
-We included `render.yaml` to let Render create two services automatically when you connect the repo.
-
-1. Sign into https://dashboard.render.com (or create an account) and connect GitHub.
-2. Create a new service and choose "Deploy from a repository" and select this repository. Render will detect `render.yaml` and create services.
-3. Ensure both services are created:
-   - `investing-agent-server` (Node) — Root: `server`, Build: `npm ci`, Start: `npm start`
-   - `investing-agent-ml-core` (Python) — Root: `ml_core`, Build: `pip install -r requirements.txt`, Start: `uvicorn app:app --host 0.0.0.0 --port $PORT`
-4. Add required environment variables (see next section) in Render's service dashboard under "Environment" or "Secrets".
-5. Trigger a deploy (Render will auto-deploy on push if `autoDeploy: true` is enabled).
-
-### Render deployment details
-
-- **Shared data_lake**: Both services need access to the `data_lake/` folder at repo root.
-
-  - `server` serves it at `/data_lake` route (see `server/app.js`).
-  - `ml_core` loads from it during initialization (see `ml_core/loader.py`).
-  - Render automatically copies the entire repo to each service's workspace, so both will have access to `../data_lake` relative to their root.
-
-- **Shared requirements.txt**: The Python service build references `requirements.txt` at repo root.
-  - Render will find it because the entire repo is cloned to the deployment environment.
-  - Build command: `pip install -r requirements.txt` (already in `render.yaml`).
-
-## Required environment variables (suggested)
-
-- `MONGODB_URI` — MongoDB connection string used by `server/config/db.js`.
-- `FIREBASE_ADMIN_JSON` (or `FIREBASE_ADMIN_JSON_BASE64`) — the Firebase service account JSON (as raw JSON or base64 encoded). The server will prefer the env var; if missing it falls back to the committed JSON (not recommended for production).
-- `OPENAI_API_KEY` — optional. The ML service accepts request-level OpenAI keys; you can set a default here if desired.
-- Any other keys used by your environment (e.g., analytics or third-party integrations). Check `server/config` and `ml_core` code for additional settings.
-
-## Notes on Firebase service account
-
-- For secure deployments, do NOT commit the JSON file. Instead base64-encode it and set `FIREBASE_ADMIN_JSON_BASE64` in Render.
-
-Example to create base64 env value locally:
-
-```bash
-cat path/to/serviceAccount.json | base64 | tr -d '\n'  # paste into Render secret
-```
-
-## Security & secrets
-
-- Use Render's "Environment" / "Secrets" UI to add `MONGODB_URI` and the Firebase secret.
-- For local development you can keep `.env` in project root or `server/.env` (the app loads both).
-
-## Testing locally
-
-- Run frontend locally:
-
-  ```bash
-  cd client && npm install && npm run dev
-  ```
-
-- Run server locally:
-
-  ```bash
-  # create server/.env with MONGODB_URI and optionally FIREBASE_ADMIN_JSON or have the JSON file in server/config/
-  cd server && npm install && npm start
-  ```
-
-- Run ML core locally:
-  ```bash
-  cd ml_core && pip install -r ../requirements.txt && uvicorn app:app --reload --port 8000
-  ```
-
-## What's next?
-
-If you want, I can:
-
-- Add GitHub Actions to automatically create Render services via API on push
-- Or add a small `Procfile` for Heroku-style deployments
-
-Otherwise, proceed with your Vercel and Render setup. Let me know if you hit any errors during deployment!
+## 5. Verify
+`GET https://<api>/health` returns `{"status":"ok"}`; sign in on the Vercel site; run a query.

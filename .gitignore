@@ -1,36 +1,44 @@
-# Node.js
+# Dependencies
 node_modules/
+.venv*/
+venv/
+pnpm-store/
+
+# Secrets and environment (never commit; commit only *.env.example)
+.env
+.env.*
 *.env
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-.pnpm-store/
-pnpm-lock.yaml
+!.env.example
+!*.env.example
+*service-account*.json
+*firebase-adminsdk*.json
+replacements.txt
+*.key
+*.pem
+*.p12
+*.bak
 
 # Build artifacts
 dist/
 build/
 *.log
 
-# Editor and OS specific files
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Generated / runtime data (contains user prompts and model outputs)
+ml_core/index_data/
+ml_core/*.db
+ml_core/*.sqlite3
+ml_core/reasoning_traces_export_*.json
+session_*.json
+
+# Editor / OS
 .DS_Store
 .vscode/
 .idea/
 Thumbs.db
-
-# Sensitive files (e.g., database backups, private keys)
-*.key
-*.pem
-*.bak
-
-# Front-end specific (if client is in a separate directory)
-client/node_modules/
-client/build/
-
-# Back-end specific (if server is in a separate directory)
-server/node_modules/
-server/dist/
-
-# Other common ignores
 temp/
 tmp/

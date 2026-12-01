@@ -1,4 +1,12 @@
 // Starts the Node.js server
+import config, { assertRequiredConfig } from "./config/env.js";
+import connectDB from "./config/db.js";
 import app from "./app.js";
-const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
+
+assertRequiredConfig();
+await connectDB();
+
+// Render injects PORT; bind to all interfaces.
+app.listen(config.port, "0.0.0.0", () =>
+  console.log(`Server running on port ${config.port}`)
+);

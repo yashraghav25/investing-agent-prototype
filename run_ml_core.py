@@ -18,10 +18,18 @@ def setup_environment():
     """Setup environment variables and check dependencies"""
     print("🔧 Setting up environment...")
     
-    # Check for OpenAI API key
-    if not os.getenv("OPENAI_API_KEY"):
-        print("⚠️  Warning: OPENAI_API_KEY not set. Some features may not work.")
-        print("   Set it with: export OPENAI_API_KEY='your-key-here'")
+    # Load ml_core/.env if present (local development)
+    try:
+        from dotenv import load_dotenv
+
+        load_dotenv(project_root / "ml_core" / ".env")
+    except ImportError:
+        pass
+
+    # Check for xAI (Grok) API key
+    if not os.getenv("XAI_API_KEY"):
+        print("⚠️  Warning: XAI_API_KEY not set. LLM calls fall back to keyword heuristics.")
+        print("   Set it in ml_core/.env (see ml_core/.env.example)")
     
     # Check data lake exists
     data_lake_path = project_root / "data_lake"
@@ -72,6 +80,7 @@ def test_system():
     print("🧪 Testing system...")
     
     try:
+        import asyncio
         from ml_core.master_agent import MasterAgent
         
         master_agent = MasterAgent()
@@ -80,14 +89,14 @@ def test_system():
         test_news = "Apple announces new AI features for iPhone"
         print(f"Testing news analysis: '{test_news}'")
         
-        result = master_agent.analyze_news(test_news)
+        result = asyncio.run(master_agent.analyze_news(test_news))
         print(f"✅ News analysis completed. Session ID: {result['session_id']}")
         
         # Test query analysis
         test_query = "What are the best IT stocks to invest in?"
         print(f"Testing query analysis: '{test_query}'")
         
-        result = master_agent.analyze_query(test_query)
+        result = asyncio.run(master_agent.analyze_query(test_query))
         print(f"✅ Query analysis completed. Session ID: {result['session_id']}")
         
         print("✅ System test completed successfully")

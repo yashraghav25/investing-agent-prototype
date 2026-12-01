@@ -1,15 +1,15 @@
-import admin from "../config/firebase.js";
+import { verifyFirebaseIdToken } from "../utils/firebaseToken.js";
 import User from "../models/User.js";
-import { v4 as uuidv4 } from "uuid";
+import { randomUUID as uuidv4 } from "crypto";
 
 export async function verifyToken(req, res) {
   const { firebaseToken } = req.body;
 
   try {
-    const decoded = await admin.auth().verifyIdToken(firebaseToken);
+    const decoded = await verifyFirebaseIdToken(firebaseToken);
     const uid = decoded.uid;
     const email = decoded.email;
-    const firebaseAuthProvider = decoded.firebase.sign_in_provider;
+    const firebaseAuthProvider = decoded.firebase?.sign_in_provider;
 
     // Map Firebase auth provider to our enum values
     let auth_provider;
@@ -32,7 +32,7 @@ export async function verifyToken(req, res) {
         {
           lastLogin: new Date(),
           auth_provider,
-          $push: { session_ids: newSessionId },
+          $push: { session_ids: { $each: [newSessionId], $slice: -50 } },
         },
         { new: true }
       );
@@ -63,23 +63,14 @@ export async function verifyToken(req, res) {
       });
     }
   } catch (err) {
-    console.error("Token verification error:", err);
+    if (err?.code === 11000) {
+      // Valid token, but a different user record already owns this email (e.g. data from a
+      // previous Firebase project). Not an authentication failure.
+      console.error("Duplicate user record for this email (existing firebaseUid differs).");
+      return res.status(409).json({ error: "An account with this email already exists." });
+    }
+    console.warn("Token verification error:", err.code || err.message);
     res.status(401).json({ error: "Invalid token" });
-  }
-}
-
-export async function checkUserExists(req, res) {
-  const { email } = req.body;
-
-  try {
-    const user = await User.findOne({ email });
-    res.json({
-      exists: !!user,
-      email: email,
-    });
-  } catch (err) {
-    console.error("Check user error:", err);
-    res.status(500).json({ error: "Database error" });
   }
 }
 

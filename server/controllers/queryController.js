@@ -1,20 +1,24 @@
 // Handles query-based questions (calls ML endpoint)
 import { callPythonAPI } from "../utils/apiCaller.js";
 import translator from "../utils/translator.js";
+import { isValidSessionId, scopedSessionId } from "../utils/sessionId.js";
 
 export const analyzeQuery = async (req, res) => {
   try {
     const { text, session_id } = req.body;
+    if (session_id !== undefined && session_id !== null && !isValidSessionId(session_id)) {
+      return res.status(400).json({ error: "Invalid session_id" });
+    }
+    const sid = scopedSessionId(req.user.uid, session_id || undefined);
 
     // Validate that text is provided and not empty
-    if (!text || typeof text !== 'string' || text.trim().length === 0) {
+    if (!text || typeof text !== 'string' || text.trim().length === 0 || text.length > 8000) {
       return res.status(400).json({
         error: "Text field is required and must be a non-empty string",
-        received: { text: text, type: typeof text }
+        
       });
     }
 
-    console.log(`Query request received: "${text}" with session_id: ${session_id}`);
 
     // Auto-detect language of incoming text
     const detected = await translator.detectLanguage(text.trim());
@@ -28,13 +32,11 @@ export const analyzeQuery = async (req, res) => {
     let textForML = text.trim();
     if (detected && detected !== "en") {
       textForML = await translator.translateText(text.trim(), "en");
-      console.log("Translated incoming query to English for ML:", textForML);
     }
 
     const result = await callPythonAPI("/analyze/query", {
       text: textForML,
-      session_id,
-      openai_api_key: process.env.OPENAI_API_KEY || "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"
+      session_id: sid
     });
 
     // If ML returned data, translate key text fields back to user's language (targetForResponse)
@@ -51,23 +53,26 @@ export const analyzeQuery = async (req, res) => {
     res.json(result);
   } catch (err) {
     console.error("Query analysis error:", err);
-    res.status(500).json({ message: err.message });
+    res.status(err.status || 500).json({ error: "Request failed" });
   }
 };
 
 export const summarizeQuery = async (req, res) => {
   try {
     const { text, session_id } = req.body;
+    if (session_id !== undefined && session_id !== null && !isValidSessionId(session_id)) {
+      return res.status(400).json({ error: "Invalid session_id" });
+    }
+    const sid = scopedSessionId(req.user.uid, session_id || undefined);
 
     // Validate that text is provided and not empty
-    if (!text || typeof text !== 'string' || text.trim().length === 0) {
+    if (!text || typeof text !== 'string' || text.trim().length === 0 || text.length > 8000) {
       return res.status(400).json({
         error: "Text field is required and must be a non-empty string",
-        received: { text: text, type: typeof text }
+        
       });
     }
 
-    console.log(`Query summarize request received: "${text}" with session_id: ${session_id}`);
 
     const detected = await translator.detectLanguage(text.trim());
     const preferred = req.body.preferred_language || "auto";
@@ -80,8 +85,7 @@ export const summarizeQuery = async (req, res) => {
 
     const result = await callPythonAPI("/summarize/query", {
       text: textForML,
-      session_id,
-      openai_api_key: process.env.OPENAI_API_KEY || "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"
+      session_id: sid
     });
 
     if (result && result.success) {
@@ -101,13 +105,20 @@ export const summarizeQuery = async (req, res) => {
     }
   } catch (err) {
     console.error("Query summarization error:", err);
-    res.status(500).json({ message: err.message });
+    res.status(err.status || 500).json({ error: "Request failed" });
   }
 };
 
 export const followUpChat = async (req, res) => {
   try {
   const { question, session_id } = req.body;
+    if (session_id !== undefined && session_id !== null && !isValidSessionId(session_id)) {
+      return res.status(400).json({ error: "Invalid session_id" });
+    }
+    const sid = scopedSessionId(req.user.uid, session_id || undefined);
+  if (!sid || !question || typeof question !== "string" || question.trim().length === 0 || question.length > 4000) {
+    return res.status(400).json({ error: "question and session_id are required." });
+  }
   // Detect language and translate question to English if needed
   const detected = await translator.detectLanguage(question);
   const preferred = req.body.preferred_language || "auto";
@@ -118,22 +129,21 @@ export const followUpChat = async (req, res) => {
 
     const result = await callPythonAPI("/chat/follow-up", {
       question: questionForML,
-      session_id,
-      openai_api_key: process.env.OPENAI_API_KEY || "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"
+      session_id: sid
     });
 
     if (result && result.success && result.data && result.data.answer) {
       try {
         const translated = await translator.translateResponseKeys({ answer: result.data.answer }, targetForResponse);
-        return res.json({ answer: translated.answer || result.data.answer, session_id: result.data.session_id });
+        return res.json({ answer: translated.answer || result.data.answer, session_id });
       } catch (err) {
         console.error("translateResponseKeys failed:", err?.response?.data || err.message || err);
-        return res.json({ answer: result.data.answer, session_id: result.data.session_id });
+        return res.json({ answer: result.data.answer, session_id });
       }
     } else {
       return res.status(400).json({ error: "Failed to get follow-up answer." });
     }
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    res.status(err.status || 500).json({ error: "Request failed" });
   }
 };

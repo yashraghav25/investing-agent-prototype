@@ -31,7 +31,10 @@ class ReasoningTraceRepository:
 
     def __init__(self, db_path: Optional[str] = None):
         if db_path is None:
-            db_path = os.path.join(os.path.dirname(__file__), "reasoning_traces.db")
+            # Configurable so a persistent disk (e.g. Render disk at /var/data) can be used.
+            db_path = os.getenv("REASONING_DB_PATH") or os.path.join(
+                os.path.dirname(__file__), "reasoning_traces.db"
+            )
         self.db_path = db_path
         # ensure folder exists
         os.makedirs(os.path.dirname(self.db_path), exist_ok=True)

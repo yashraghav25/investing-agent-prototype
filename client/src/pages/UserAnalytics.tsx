@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import Header from "../components/Header";
+import { API_BASE } from "../utils/api";
 
 // ---------------- Types ----------------
 type MetaItem = { symbol: string; sector: string };
@@ -483,7 +484,7 @@ const UserAnalytics: React.FC = () => {
     async function loadMeta() {
       try {
         setLoadingMeta(true);
-        const resp = await fetch("/data_lake/meta/stocks_meta.csv");
+        const resp = await fetch(`${API_BASE}/data_lake/meta/stocks_meta.csv`);
         if (!resp.ok)
           throw new Error("stocks_meta.csv not found at /data_lake/meta/");
         const text = await resp.text();
@@ -523,9 +524,9 @@ const UserAnalytics: React.FC = () => {
       (async function fetchSymbol(symbol: string) {
         // try fetching from /data_lake/structured/
         const tryPaths = [
-          `/data_lake/structured/${symbol}.csv`,
-          `/data_lake/structured/${symbol}=X.csv`,
-          `/data_lake/structured/${symbol.toUpperCase()}.csv`,
+          `${API_BASE}/data_lake/structured/${symbol}.csv`,
+          `${API_BASE}/data_lake/structured/${symbol}=X.csv`,
+          `${API_BASE}/data_lake/structured/${symbol.toUpperCase()}.csv`,
         ];
         let text: string | null = null;
         for (const p of tryPaths) {
@@ -605,7 +606,7 @@ const UserAnalytics: React.FC = () => {
                 onClick={() => {
                   setLoadingMeta(true);
                   setGlobalError(null);
-                  fetch("/data_lake/meta/stocks_meta.csv")
+                  fetch(`${API_BASE}/data_lake/meta/stocks_meta.csv`)
                     .then((r) => {
                       if (!r.ok) throw new Error("stocks_meta.csv not found");
                       return r.text();

@@ -24,8 +24,6 @@
 - **ML Core**:
   - Python service exposes `/analyze/news` and `/analyze/query` endpoints (see `ml_core/app.py`).
   - Data loading, vector indexing, RAG, and prediction logic split across `ml_core/` modules.
-- **Docker**:
-  - Use `docker-compose.yml` to run Node, Python, and MongoDB together.
 
 ## Conventions & Patterns
 
@@ -45,7 +43,7 @@
 
 - **API Flow**: `client` → `/api/news|query` (Node) → `/analyze/news|query` (Python ML)
 - **Data Lake**: ML core loads from `data_lake/structured/`, `data_lake/news/`, and `data_lake/meta/`.
-- **MongoDB**: Connection setup in `server/config/db.js` (details not shown).
+- **MongoDB**: user records only; set via `MONGODB_URI` (see `server/config/db.js`).
 
 ## Examples
 
@@ -58,7 +56,6 @@
 - Backend: `server/app.js`, `server/routes/`, `server/controllers/`, `server/utils/apiCaller.js`
 - ML Core: `ml_core/app.py`, `ml_core/master_agent.py`, `ml_core/rag_retriever.py`
 - Data: `data_lake/structured/`, `data_lake/news/`, `data_lake/meta/`
-- Docker: `docker-compose.yml`, `Dockerfile.node`, `Dockerfile.python`
 
 ---
 

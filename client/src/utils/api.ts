@@ -2,9 +2,11 @@ import axios from "axios";
 
 import { auth } from "../config/firebaseConfig";
 
-const api = axios.create({ 
-  baseURL: import.meta.env.VITE_API_URL || "https://investing-agent-prototype.onrender.com" 
-});
+// Backend base URL (Render). Set VITE_API_URL in Vercel. In local dev leave it empty
+// and the Vite dev proxy forwards /api and /data_lake to http://localhost:5000.
+export const API_BASE: string = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
+
+const api = axios.create({ baseURL: API_BASE, timeout: 300000 });
 
 export const AuthApi = {
   verifyToken: async (idToken: string) => {
@@ -37,11 +39,8 @@ export async function sendRequest(
   }
   if (preferred_language) payload.preferred_language = preferred_language;
 
-  console.log(`API Request: ${url}`, {payload});
-
   try {
     const response = await api.post(url, payload, { headers });
-    console.log(`API Response:`, response.data);
 
     // Normalize server response into stable shape expected by frontend
     const data = response.data;

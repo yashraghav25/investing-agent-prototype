@@ -1,21 +1,61 @@
+# Render Blueprint. Both services build from the repo root because the ML service and
+# the Node server both read ./data_lake (outside either service folder).
 services:
   - type: web
-    name: investing-agent-server
-    env: node
-    root: server
+    name: investing-agent-api
+    runtime: node
     plan: free
-    buildCommand: "npm ci"
-    startCommand: "npm start"
+    buildCommand: cd server && npm ci
+    startCommand: cd server && node server.js
+    healthCheckPath: /health
     autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: 22
+      - key: MONGODB_URI
+        sync: false
+      - key: FIREBASE_PROJECT_ID
+        sync: false
+      - key: CORS_ORIGINS          # e.g. https://your-app.vercel.app
+        sync: false
+      - key: PYTHON_API_BASE       # e.g. https://investing-agent-ml.onrender.com
+        sync: false
+      - key: ML_SERVICE_TOKEN
+        sync: false
+      - key: GOOGLE_TRANSLATE_API_KEY
+        sync: false
 
   - type: web
-    name: investing-agent-ml-core
-    env: python
-    root: ml_core
-    plan: free
-    buildCommand: "pip install -r requirements.txt"
-    startCommand: "uvicorn app:app --host 0.0.0.0 --port $PORT"
-    envVars:
-      - key: PYTHONUNBUFFERED
-        value: 1
+    name: investing-agent-ml
+    runtime: python
+    # SQLite persistence needs a disk, and disks need a paid instance. On the free plan the
+    # DB is wiped on every restart/spin-down (follow-up chat loses prior analysis).
+    # To stay free, delete the `disk` block and the REASONING_DB_PATH var.
+    plan: starter
+    buildCommand: pip install -r ml_core/requirements.txt
+    startCommand: uvicorn ml_core.app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
     autoDeploy: true
+    disk:
+      name: ml-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: PYTHONUNBUFFERED
+        value: "1"
+      - key: REASONING_DB_PATH
+        value: /var/data/reasoning_traces.db
+      - key: LLM_API_KEY          # Groq key (console.groq.com/keys) or xAI key
+        sync: false
+      - key: LLM_BASE_URL         # optional; default Groq
+        sync: false
+      - key: LLM_MODEL            # optional; default openai/gpt-oss-120b
+        sync: false
+      - key: LLM_FALLBACK_MODELS  # optional; e.g. openai/gpt-oss-20b,qwen/qwen3.8-27b
+        sync: false
+      - key: ML_SERVICE_TOKEN
+        sync: false

@@ -29,7 +29,7 @@ python -m pip install --upgrade pip
 
 REM Install dependencies
 echo 🔧 Installing dependencies...
-pip install -r requirements.txt
+pip install -r ml_core/requirements.txt
 
 REM Check if data lake exists
 if not exist "data_lake" (

@@ -7,7 +7,7 @@ import asyncio
 from functools import partial
 
 from ml_core.sector_agent import SectorAgent
-from ml_core.predictors import openai_qualitative_analysis
+from ml_core.llm import llm_qualitative_analysis, llm_available
 from ml_core.rtr import get_rtr, AnalysisTrace
 from ml_core.vector_index import get_vector_index, build_vector_index
 
@@ -23,7 +23,7 @@ SECTORS = [
 
 class MasterAgent:
     """
-    Orchestrates sector agents, assigns weights using an LLM wrapper (openai_qualitative_analysis),
+    Orchestrates sector agents, assigns weights using an LLM wrapper (llm_qualitative_analysis),
     runs sector-level analyses, stores traces in RTR and composes final responses.
     """
 
@@ -615,21 +615,15 @@ Return only JSON.
     async def assign_weightage(
         self,
         news_text: str,
-        openai_api_key: Optional[str] = None,
         session_id: Optional[str] = None,
     ) -> Dict[str, float]:
         """
-        Use the LLM helper (openai_qualitative_analysis) to get sector relevance.
+        Use the LLM helper (llm_qualitative_analysis) to get sector relevance.
         Returns normalized weights for all sectors (sum == 1.0).
         """
         try:
             print(f"[ASSIGN WEIGHTAGE] Starting weight assignment for: '{news_text}'")
-            print(f"[ASSIGN WEIGHTAGE] OpenAI API key provided: {bool(openai_api_key)}")
 
-            # Fallback API key if none provided
-            if not openai_api_key:
-                openai_api_key = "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"
-                print(f"[ASSIGN WEIGHTAGE] Using fallback API key")
 
             historical_context = ""
 
@@ -676,7 +670,7 @@ Consider: direct mentions, indirect impacts, market-wide implications, and histo
             print(f"[ASSIGN WEIGHTAGE] Calling LLM with prompt length: {len(prompt)}")
             loop = asyncio.get_event_loop()
             llm_result = await loop.run_in_executor(
-                None, partial(openai_qualitative_analysis, prompt, api_key=openai_api_key)
+                None, partial(llm_qualitative_analysis, prompt)
             )
             print(f"[ASSIGN WEIGHTAGE] LLM result type: {type(llm_result)}")
             print(f"[ASSIGN WEIGHTAGE] LLM result: {llm_result}")
@@ -688,7 +682,7 @@ Consider: direct mentions, indirect impacts, market-wide implications, and histo
                 )
                 return llm_result["sector_weights"]
 
-            # openai_qualitative_analysis may return dict with different keys; try to extract the text
+            # llm_qualitative_analysis may return dict with different keys; try to extract the text
             text_candidate = ""
             if isinstance(llm_result, dict):
                 # common keys used by wrappers
@@ -726,28 +720,18 @@ Consider: direct mentions, indirect impacts, market-wide implications, and histo
     async def analyze_news(
         self,
         news_text: str,
-        openai_api_key: Optional[str] = None,
         session_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Orchestrates sector analyses for a news item, saves trace and returns structured result.
         """
         print(f"[ANALYZE NEWS] Starting analysis for: '{news_text}'")
-        print(f"[ANALYZE NEWS] openai_api_key received: {bool(openai_api_key)}")
-        print(
-            f"[ANALYZE NEWS] openai_api_key length: {len(openai_api_key) if openai_api_key else 0}"
-        )
-        print(
-            f"[ANALYZE NEWS] openai_api_key preview: {openai_api_key[:20] if openai_api_key else 'None'}..."
-        )
 
         if not session_id:
             session_id = str(uuid.uuid4())
-        if openai_api_key is None:
-            openai_api_key = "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"
 
         weights = await self.assign_weightage(
-            news_text, openai_api_key=openai_api_key, session_id=session_id
+            news_text, session_id=session_id
         )
 
         sector_analyses: Dict[str, Any] = {}
@@ -769,7 +753,7 @@ Consider: direct mentions, indirect impacts, market-wide implications, and histo
             sectors_to_analyze.append((sector, w))
             tasks.append(
                 agent.qualitative_analysis(
-                    news_text, openai_api_key=openai_api_key, input_type="news"
+                    news_text, input_type="news",
                 )
             )
 
@@ -806,7 +790,7 @@ Consider: direct mentions, indirect impacts, market-wide implications, and histo
                 # "qualitative analysis should return a dict with keys like 'impact', 'confidence'..."
                 # But SectorAgent implementation clearly returns a string.
                 # Maybe there's a mismatch or I missed something.
-                # Ah, SectorAgent line 208 calls openai_qualitative_analysis which returns dict or str.
+                # Ah, SectorAgent line 208 calls llm_qualitative_analysis which returns dict or str.
                 # Then lines 211-218 extract text from it.
                 # Then line 238 returns analysis_text (str).
                 # So `qual` is a string.
@@ -857,7 +841,6 @@ Consider: direct mentions, indirect impacts, market-wide implications, and histo
             weights=weights,
             confidence_scores=confidence_scores,
             input_type="news",
-            openai_api_key=openai_api_key,
         )
 
         # Store analysis trace
@@ -885,7 +868,6 @@ Consider: direct mentions, indirect impacts, market-wide implications, and histo
     async def analyze_query(
         self,
         query_text: str,
-        openai_api_key: Optional[str] = None,
         session_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
@@ -916,7 +898,7 @@ Consider: direct mentions, indirect impacts, market-wide implications, and histo
             sectors_to_analyze.append(sector)
             tasks.append(
                 agent.qualitative_analysis(
-                    query_text, openai_api_key=openai_api_key, input_type="query"
+                    query_text, input_type="query",
                 )
             )
 
@@ -970,7 +952,6 @@ Consider: direct mentions, indirect impacts, market-wide implications, and histo
             confidence_scores=confidence_scores,
             input_type="query",
             historical_context=historical_context,
-            openai_api_key=openai_api_key,
         )
 
         trace = AnalysisTrace(
@@ -1005,7 +986,6 @@ Consider: direct mentions, indirect impacts, market-wide implications, and histo
         confidence_scores: Dict[str, float],
         input_type: str,
         historical_context: str = "",
-        openai_api_key: Optional[str] = None,
     ) -> str:
         """
         Ask the LLM to synthesize sector analyses into a single final response.
@@ -1076,7 +1056,7 @@ Produce JSON with keys: 'summary' (string), 'recommendations' (list of strings),
 Return only JSON.
             """.strip()
 
-            result = openai_qualitative_analysis(prompt, api_key=openai_api_key)
+            result = llm_qualitative_analysis(prompt)
 
             # Simplified and standardized response extraction
             text_candidate = self._extract_text_from_llm_result(result)
@@ -1107,7 +1087,7 @@ Return only JSON.
     # Follow-up / defensive replies
     # ---------------------------
     async def handle_follow_up(
-        self, session_id: str, question: str, openai_api_key: Optional[str] = None
+        self, session_id: str, question: str
     ) -> Dict[str, Any]:
         """
         Use stored traces and chat history to defend or update previous analysis in response to a follow-up question.
@@ -1158,7 +1138,7 @@ Please reference your previous analysis, use evidence, and be explicit about ass
 
             loop = asyncio.get_event_loop()
             result = await loop.run_in_executor(
-                None, partial(openai_qualitative_analysis, prompt, api_key=openai_api_key)
+                None, partial(llm_qualitative_analysis, prompt)
             )
             answer = ""
             if isinstance(result, dict):
@@ -1219,7 +1199,6 @@ Please reference your previous analysis, use evidence, and be explicit about ass
         weights: Dict[str, float],
         input_type: str,
         *,
-        openai_api_key: Optional[str] = None,
         synthesize_with_llm: bool = True,
     ) -> str:
         """
@@ -1330,7 +1309,7 @@ Please reference your previous analysis, use evidence, and be explicit about ass
         base_report = "\n".join(lines)
 
         # Optional final LLM synthesis into a comprehensive long-form narrative (500+ words)
-        if synthesize_with_llm and openai_api_key:
+        if synthesize_with_llm and llm_available():
             try:
                 synthesis_prompt = f"""
 You are a senior investment analyst writing a comprehensive market research report. Create a detailed, professional analysis that is AT LEAST 500 words long.
@@ -1372,9 +1351,7 @@ Structured Analysis Data:
 Write a comprehensive, professional report that provides deep insights. Use all available quantitative and qualitative data. Be specific about price predictions, technical levels, and market implications.Give a lot of impact on news. Basically reason more on news provided.
 """.strip()
 
-                llm_out = openai_qualitative_analysis(
-                    synthesis_prompt, api_key=openai_api_key
-                )
+                llm_out = llm_qualitative_analysis(synthesis_prompt)
                 if isinstance(llm_out, dict):
                     for k in ("impact", "text", "response", "result"):
                         v = llm_out.get(k)
@@ -1391,7 +1368,6 @@ Write a comprehensive, professional report that provides deep insights. Use all 
     async def summarize_news(
         self,
         news_text: str,
-        openai_api_key: Optional[str] = None,
         session_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
@@ -1403,17 +1379,10 @@ Write a comprehensive, professional report that provides deep insights. Use all 
             - 'analysis': raw sector analysis from analyze_news
         """
         print(f"[SUMMARIZE NEWS] Starting analysis for: '{news_text}'")
-        print(f"[SUMMARIZE NEWS] openai_api_key received: {bool(openai_api_key)}")
-        print(
-            f"[SUMMARIZE NEWS] openai_api_key length: {len(openai_api_key) if openai_api_key else 0}"
-        )
-        print(
-            f"[SUMMARIZE NEWS] openai_api_key preview: {openai_api_key[:20] if openai_api_key else 'None'}..."
-        )
 
         # Run sector-level analysis
         analysis = await self.analyze_news(
-            news_text, openai_api_key=openai_api_key, session_id=session_id
+            news_text, session_id=session_id
         )
         print(f"[SUMMARIZE NEWS] Analysis completed, generating text report")
 
@@ -1423,7 +1392,6 @@ Write a comprehensive, professional report that provides deep insights. Use all 
             sector_analyses=analysis.get("analysis", {}),
             weights=analysis.get("weights", {}),
             input_type="news",
-            openai_api_key=openai_api_key,
         )
         print(f"[SUMMARIZE NEWS] Text report generated, length: {len(text_report)}")
 
@@ -1432,7 +1400,6 @@ Write a comprehensive, professional report that provides deep insights. Use all 
     async def summarize_query(
         self,
         query_text: str,
-        openai_api_key: Optional[str] = None,
         session_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
@@ -1444,17 +1411,10 @@ Write a comprehensive, professional report that provides deep insights. Use all 
             - 'analysis': raw sector analysis from analyze_query
         """
         print(f"[SUMMARIZE QUERY] Starting analysis for: '{query_text}'")
-        print(f"[SUMMARIZE QUERY] openai_api_key received: {bool(openai_api_key)}")
-        print(
-            f"[SUMMARIZE QUERY] openai_api_key length: {len(openai_api_key) if openai_api_key else 0}"
-        )
-        print(
-            f"[SUMMARIZE QUERY] openai_api_key preview: {openai_api_key[:20] if openai_api_key else 'None'}..."
-        )
 
         # Run sector-level analysis
         analysis = await self.analyze_query(
-            query_text, openai_api_key=openai_api_key, session_id=session_id
+            query_text, session_id=session_id
         )
         print(f"[SUMMARIZE QUERY] Analysis completed, generating text report")
 
@@ -1464,7 +1424,6 @@ Write a comprehensive, professional report that provides deep insights. Use all 
             sector_analyses=analysis.get("analysis", {}),
             weights=analysis.get("weights", {}),
             input_type="query",
-            openai_api_key=openai_api_key,
         )
         print(f"[SUMMARIZE QUERY] Text report generated, length: {len(text_report)}")
 

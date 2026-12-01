@@ -1,7 +1,7 @@
 # ml_core/sector_agent.py
 from ml_core.loader import load_sector_data
+from ml_core.llm import llm_qualitative_analysis
 from ml_core.predictors import (
-    openai_qualitative_analysis,
     predict_price,
     predict_news_impact_price,
     confidence_score,
@@ -31,7 +31,7 @@ class SectorAgent:
         self.representative_stock = self.sector_representatives.get(sector_name, None)
 
     async def qualitative_analysis(
-        self, news_text: str, openai_api_key: str = None, input_type: str = "news"
+        self, news_text: str, input_type: str = "news"
     ):
         """
         Enhanced analysis combining qualitative and quantitative insights.
@@ -40,7 +40,6 @@ class SectorAgent:
 
         Args:
             news_text: The input text (news or query)
-            openai_api_key: OpenAI API key for LLM calls
             input_type: "news" or "query" - determines if news impact should be applied
         """
         # RAG context using TF-IDF vector index
@@ -90,7 +89,6 @@ class SectorAgent:
                                 first_df,
                                 news_text,
                                 self.sector_name,
-                                openai_api_key,
                             ),
                         )
                     )
@@ -217,7 +215,7 @@ class SectorAgent:
 
         loop = asyncio.get_event_loop()
         result = await loop.run_in_executor(
-            None, partial(openai_qualitative_analysis, prompt, openai_api_key)
+            None, partial(llm_qualitative_analysis, prompt)
         )
 
         # Extract the analysis text

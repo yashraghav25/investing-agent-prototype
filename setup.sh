@@ -31,7 +31,7 @@ pip install --upgrade pip
 
 # Install dependencies
 echo "🔧 Installing dependencies..."
-pip install -r requirements.txt
+pip install -r ml_core/requirements.txt
 
 # Check if data lake exists
 if [ ! -d "data_lake" ]; then

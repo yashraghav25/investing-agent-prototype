@@ -1,11 +1,17 @@
-/* Utility wrapper for Google Cloud Translation (Basic v2 REST API)
-   - Uses process.env.GOOGLE_TRANSLATE_API_KEY (leave blank for now)
-   - Exposes: detectLanguage(text), translateText(text, targetLang), translateObjectStrings(obj, targetLang)
-   Notes: This is a small, dependency-free wrapper using axios which is already a project dependency.
+/* Utility wrapper for Google Cloud Translation (Basic v2 REST API).
+   - Reads GOOGLE_TRANSLATE_API_KEY from the environment (optional; without it translation is skipped).
+   - The key is sent in the X-goog-api-key header, never in the URL, so it cannot leak via logged URLs.
 */
 import axios from "axios";
+import config from "../config/env.js";
 
-const API_KEY = "REMOVED" || ""; // <-- place your key in .env as GOOGLE_TRANSLATE_API_KEY
+const API_KEY = config.translateApiKey;
+const LANG_RE = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?$/;
+const safeLang = (l) => (typeof l === "string" && LANG_RE.test(l) ? l : "en");
+const reqOpts = () => ({
+  headers: { "Content-Type": "application/x-www-form-urlencoded", "X-goog-api-key": API_KEY },
+  timeout: 30000,
+});
 const BASE = "https://translation.googleapis.com/language/translate/v2";
 
 const hasKey = () => !!API_KEY;
@@ -17,17 +23,15 @@ export const detectLanguage = async (text) => {
     return "en";
   }
   try {
-    const url = `${BASE}/detect?key=${API_KEY}`;
-    const res = await axios.post(url, new URLSearchParams({ q: text }).toString(), {
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    });
+    const url = `${BASE}/detect`;
+    const res = await axios.post(url, new URLSearchParams({ q: text }).toString(), reqOpts());
     const detections = res.data.data.detections;
     if (detections && detections.length && detections[0].length) {
       return detections[0][0].language || "en";
     }
     return "en";
   } catch (err) {
-    console.error("Language detection failed:", err?.response?.data || err.message || err);
+    console.error("Language detection failed:", err.message);
     return "en";
   }
 };
@@ -40,19 +44,17 @@ export const translateText = async (text, targetLang = "en") => {
     return text;
   }
   try {
-    const url = `${BASE}?key=${API_KEY}`;
+    const url = `${BASE}`;
     const payload = new URLSearchParams();
     payload.append("q", text);
-    payload.append("target", targetLang);
+    payload.append("target", safeLang(targetLang));
     payload.append("format", "text");
-    const res = await axios.post(url, payload.toString(), {
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    });
+    const res = await axios.post(url, payload.toString(), reqOpts());
     const translations = res.data.data.translations;
     if (translations && translations.length) return translations[0].translatedText;
     return text;
   } catch (err) {
-    console.error("Translation failed:", err?.response?.data || err.message || err);
+    console.error("Translation failed:", err.message);
     return text;
   }
 };
@@ -92,14 +94,12 @@ export const translateObjectStrings = async (obj, targetLang = "en") => {
   // Batch translate by sending all values joined with a unique separator to keep ordering
   try {
     // Google Translate supports multiple q params; we'll send them as repeated q entries via URLSearchParams
-    const url = `${BASE}?key=${API_KEY}`;
+    const url = `${BASE}`;
     const payload = new URLSearchParams();
     for (const v of values) payload.append("q", v);
-    payload.append("target", targetLang);
+    payload.append("target", safeLang(targetLang));
     payload.append("format", "text");
-    const res = await axios.post(url, payload.toString(), {
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    });
+    const res = await axios.post(url, payload.toString(), reqOpts());
     const translations = res.data.data.translations || [];
     const translatedValues = translations.map((t) => t.translatedText || "");
 
@@ -122,7 +122,7 @@ export const translateObjectStrings = async (obj, targetLang = "en") => {
     const rebuilt = rebuild(template);
     return rebuilt;
     } catch (err) {
-    console.error("Batch translation failed:", err?.response?.data || err.message || err);
+    console.error("Batch translation failed:", err.message);
     return obj;
   }
 };
@@ -188,7 +188,7 @@ export const translateResponseKeys = async (obj, targetLang, keyNames = [
     try {
       ref[lastKey] = await translateObjectStrings(op.value, targetLang);
     } catch (err) {
-      console.error('translateResponseKeys: failed translating object at', op.path.join('.'), err?.response?.data || err.message || err);
+      console.error('translateResponseKeys: failed translating object at', op.path.join('.'), err.message);
     }
   }
 
@@ -196,14 +196,12 @@ export const translateResponseKeys = async (obj, targetLang, keyNames = [
 
   // Batch translate stringPaths values
   try {
-    const url = `${BASE}?key=${API_KEY}`;
+    const url = `${BASE}`;
     const payload = new URLSearchParams();
     for (const sp of stringPaths) payload.append('q', sp.value);
-    payload.append('target', targetLang);
+    payload.append('target', safeLang(targetLang));
     payload.append('format', 'text');
-    const res = await axios.post(url, payload.toString(), {
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    });
+    const res = await axios.post(url, payload.toString(), reqOpts());
     const translations = res.data.data.translations || [];
     const translatedValues = translations.map((t) => t.translatedText || '');
 
@@ -218,7 +216,7 @@ export const translateResponseKeys = async (obj, targetLang, keyNames = [
       ref[lastKey] = translatedValues[idx++] || '';
     }
   } catch (err) {
-    console.error('translateResponseKeys batch translate failed:', err?.response?.data || err.message || err);
+    console.error('translateResponseKeys batch translate failed:', err.message);
   }
 
   return cloned;
